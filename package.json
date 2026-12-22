@@ -9,7 +9,7 @@
     "dev": "npm run dev -w backend",
     "build": "npm run build -w backend",
     "start": "npm run build -w backend && npm run start -w backend",
-    "vercel-build": "npm run vercel-build -w backend",
+    "vercel-build": "npm run vercel-build -w backend && node -e \"require('fs').rmSync('public',{recursive:true,force:true});require('fs').cpSync('backend/public','public',{recursive:true})\"",
     "generate": "npm run generate -w backend",
     "db:push": "npm run db:push -w backend",
     "seed": "npm run seed -w backend",
