@@ -1,4 +1,5 @@
 import { Router } from "express";
+import crypto from "crypto";
 import multer from "multer";
 import QRCode from "qrcode";
 import { z } from "zod";
@@ -271,6 +272,33 @@ campaignRouter.post("/:id/completion/verify", admin, async (req, res, next) => {
       prisma.campaign.update({ where: { id: c.id }, data: { status: approve ? "COMPLETED" : "ONGOING" } }),
       ...(approve ? [prisma.pollutionReport.updateMany({ where: { campaignId: c.id }, data: { status: "CLEANING_COMPLETED" } })] : []),
     ]);
+    if (approve) {
+      const eligible = await prisma.participant.findMany({
+        where: { campaignId: c.id, attendance: { verified: true, checkOutAt: { not: null } } },
+        include: { attendance: true },
+      });
+      await prisma.$transaction(async (tx) => {
+        for (const participant of eligible) {
+          await tx.certificateApproval.upsert({
+            where: { campaignId_userId: { campaignId: c.id, userId: participant.userId } },
+            update: { approved: true, decidedById: req.user!.id, decidedAt: new Date() },
+            create: { campaignId: c.id, userId: participant.userId, approved: true, decidedById: req.user!.id },
+          });
+          await tx.certificate.upsert({
+            where: { userId_campaignId: { userId: participant.userId, campaignId: c.id } },
+            update: {},
+            create: {
+              userId: participant.userId,
+              campaignId: c.id,
+              hours: Math.min(participant.attendance?.hours ?? 0, c.completion!.durationHours),
+              approvedById: req.user!.id,
+              serial: "TG-" + crypto.randomBytes(5).toString("hex").toUpperCase(),
+            },
+          });
+          await notify(participant.userId, "Certificate generated", `Your certificate for ${c.title} is ready to download.`);
+        }
+      });
+    }
     await notify(c.group!.leaderId, approve ? "Completion approved" : "Completion needs changes", approve ? `${c.title} is verified. You can now approve certificates.` : note ?? "Please resubmit evidence.");
     await audit(req.user!.id, approve ? "completion.verify" : "completion.reject", "Campaign", c.id);
     res.json({ ok: true });

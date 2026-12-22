@@ -72,6 +72,40 @@ certRouter.post("/campaign/:id/decisions", async (req, res, next) => {
         }
       }
     });
+
+    certRouter.post("/campaign/:id/auto", async (req, res, next) => {
+      try {
+        const c = await needLeader(req.user!.id, req.user!.role, req.params.id);
+        if (c.status !== "COMPLETED") throw new HttpError(409, "Campaign completion is not verified");
+        const eligible = await prisma.participant.findMany({
+          where: { campaignId: c.id, attendance: { verified: true, checkOutAt: { not: null } } },
+          include: { attendance: true },
+        });
+        await prisma.$transaction(async (tx) => {
+          for (const participant of eligible) {
+            await tx.certificateApproval.upsert({
+              where: { campaignId_userId: { campaignId: c.id, userId: participant.userId } },
+              update: { approved: true, decidedById: req.user!.id, decidedAt: new Date() },
+              create: { campaignId: c.id, userId: participant.userId, approved: true, decidedById: req.user!.id },
+            });
+            await tx.certificate.upsert({
+              where: { userId_campaignId: { userId: participant.userId, campaignId: c.id } },
+              update: {},
+              create: {
+                userId: participant.userId,
+                campaignId: c.id,
+                hours: Math.min(participant.attendance?.hours ?? 0, c.completion!.durationHours),
+                approvedById: req.user!.id,
+                serial: "TG-" + crypto.randomBytes(5).toString("hex").toUpperCase(),
+              },
+            });
+            await notify(participant.userId, "Certificate generated", `Your certificate for ${c.title} is ready to download.`);
+          }
+        });
+        await audit(req.user!.id, "certificate.auto_generate", "Campaign", c.id, { count: eligible.length });
+        res.json({ issued: eligible.length });
+      } catch (e) { next(e); }
+    });
     for (const d of decisions) await notify(d.userId, d.approve ? "Certificate available" : "Certificate not approved", d.approve ? `Your certificate for ${c.title} is ready to download.` : `A certificate was not approved for ${c.title}.`);
     await audit(req.user!.id, "certificate.decide", "Campaign", c.id, { count: decisions.length });
     res.json({ issued: issued.length });
