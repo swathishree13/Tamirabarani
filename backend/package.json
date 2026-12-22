@@ -11,7 +11,8 @@
     "deploy": "prisma migrate deploy && node dist/src/index.js",
     "generate": "prisma generate",
     "db:push": "prisma db push",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "vercel-build": "prisma migrate deploy && prisma generate && tsx prisma/seed.ts && tsc"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

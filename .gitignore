@@ -3,3 +3,4 @@ dist
 backend/.env
 backend/uploads
 backend/private-evidence
+.vercel

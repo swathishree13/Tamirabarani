@@ -68,3 +68,5 @@ if (require.main === module) {
   app.listen(config.port, "0.0.0.0", () => console.log(`\nThamirabarani Guardian running\n  Open: http://localhost:${config.port}\n  Health: http://localhost:${config.port}/api/health\n`));
   setInterval(() => sendReminders().catch(console.error), 3600_000);
 }
+
+export default app;

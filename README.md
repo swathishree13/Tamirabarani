@@ -39,6 +39,13 @@ bcrypt(12) passwords; httpOnly SameSite cookie; role re-read from DB per request
 
 ## Deployment
 Build `npm run build -w backend`, then `npm run deploy -w backend` (applies migrations, starts API) from `backend/` so `public/` and `uploads/` resolve. Set `COOKIE_SECURE=true` behind HTTPS and `NODE_ENV=production`. Put a reverse proxy (TLS) in front; mount a persistent volume for `UPLOAD_DIR` or replace `lib/upload.ts` with object storage.
+
+### Vercel
+1. Import the GitHub repository in Vercel.
+2. Add `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_SECURE=true`, `NODE_ENV=production`, `CLIENT_ORIGIN`, `ADMIN_ORIGIN`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`.
+3. Set `CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME` for persistent uploads.
+4. Deploy. `npm run vercel-build` applies the production migration, seeds the configured admin account, generates Prisma Client, and builds the Express backend.
+5. Add the generated Vercel domain to `CLIENT_ORIGIN` and `ADMIN_ORIGIN` after the first deployment, then redeploy.
 **Backups:** nightly `pg_dump -Fc` to off-host storage, retain 30 days, restore-test monthly; also back up `UPLOAD_DIR`.
 
 ## Known limitations (honest status)

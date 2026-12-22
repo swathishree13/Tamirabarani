@@ -1,0 +1,13 @@
+{
+  "buildCommand": "npm run vercel-build",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api" }
+  ],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "backend/public/**",
+      "memory": 1024,
+      "maxDuration": 60
+    }
+  }
+}

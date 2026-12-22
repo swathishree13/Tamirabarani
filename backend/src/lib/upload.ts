@@ -15,7 +15,43 @@ export async function saveImage(file?: Express.Multer.File): Promise<string> {
   if (!file) throw new HttpError(400, "Image is required");
   const ext = sig(file.buffer);
   if (!ext) throw new HttpError(415, "Only JPEG, PNG or WebP images are allowed");
+  const cloudinaryUrl = process.env.CLOUDINARY_URL;
+  if (cloudinaryUrl) {
+    try {
+      return await saveCloudinaryBuffer(file.buffer, ext, "thamirabarani/reports");
+    } catch (error) {
+      console.error("Cloudinary upload failed", error);
+      throw new HttpError(502, "Image hosting is unavailable");
+    }
+  }
   const name = `${crypto.randomUUID()}.${ext}`;
   await fs.promises.writeFile(path.join(UPLOAD_DIR, name), file.buffer);
   return `/uploads/${name}`;
+}
+
+export async function saveCloudinaryBuffer(buffer: Buffer, ext: "jpg" | "png" | "webp", folder: string): Promise<string> {
+  const raw = process.env.CLOUDINARY_URL;
+  if (!raw) throw new Error("CLOUDINARY_URL is not configured");
+  const u = new URL(raw);
+  const cloudName = u.hostname;
+  const apiKey = decodeURIComponent(u.username);
+  const apiSecret = decodeURIComponent(u.password);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = `${crypto.randomUUID()}`;
+  const params = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
+  const signature = crypto.createHash("sha1").update(params + apiSecret).digest("hex");
+  const form = new FormData();
+  const bytes = new ArrayBuffer(buffer.byteLength);
+  new Uint8Array(bytes).set(buffer);
+  form.append("file", new Blob([bytes], { type: ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg" }), `${publicId}.${ext}`);
+  form.append("api_key", apiKey);
+  form.append("timestamp", String(timestamp));
+  form.append("signature", signature);
+  form.append("folder", folder);
+  form.append("public_id", publicId);
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: form });
+  if (!response.ok) throw new Error(`Cloudinary returned ${response.status}`);
+  const result = await response.json() as { secure_url?: string };
+  if (!result.secure_url) throw new Error("Cloudinary did not return a secure URL");
+  return result.secure_url;
 }

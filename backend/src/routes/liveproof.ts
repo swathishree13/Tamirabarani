@@ -10,6 +10,7 @@ import { requireAuth, requireRole, HttpError } from "../middleware/auth";
 import { bbox, km } from "../lib/geo";
 import { audit } from "../lib/audit";
 import { notify, adminIds, notifyMany } from "../lib/notify";
+import { saveCloudinaryBuffer } from "../lib/upload";
 
 export const liveRouter = Router();
 // Private evidence storage: NOT under the public /uploads static mount. Files are streamed only through authorised routes.
@@ -54,9 +55,15 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
     if (d.campaignId && !(await prisma.campaign.findUnique({ where: { id: d.campaignId }, select: { id: true } }))) throw new HttpError(404, "Campaign not found");
     const id = crypto.randomUUID(), ref = `LP-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
     const of = `${id}-original.jpg`, ef = `${id}-evidence.jpg`;
-    await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
-    await fs.promises.writeFile(path.join(EVIDENCE_DIR, ef), w.buffer);
-    const e = await prisma.liveEvidence.create({ data: { id, ref, volunteerId: req.user!.id, reportId: d.reportId, campaignId: d.campaignId, activityType: d.activityType, originalFile: of, evidenceFile: ef,
+    let originalFile = of, evidenceFile = ef;
+    if (process.env.CLOUDINARY_URL) {
+      originalFile = await saveCloudinaryBuffer(o.buffer, "jpg", "thamirabarani/liveproof/original");
+      evidenceFile = await saveCloudinaryBuffer(w.buffer, "jpg", "thamirabarani/liveproof/evidence");
+    } else {
+      await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
+      await fs.promises.writeFile(path.join(EVIDENCE_DIR, ef), w.buffer);
+    }
+    const e = await prisma.liveEvidence.create({ data: { id, ref, volunteerId: req.user!.id, reportId: d.reportId, campaignId: d.campaignId, activityType: d.activityType, originalFile, evidenceFile,
       latitude: d.latitude, longitude: d.longitude, gpsAccuracy: d.accuracy, captureTimestamp: cap, description: d.description, clientKey: d.clientKey }, include: inc });
     await audit(req.user!.id, "liveproof.submit", "LiveEvidence", e.id, { ref, accuracy: d.accuracy });
     await notifyMany(await adminIds(), "LiveProof submitted", `New field evidence ${ref} awaits review.`);
@@ -98,7 +105,14 @@ liveRouter.get("/:id/image/:kind", requireAuth, async (req, res, next) => {
     const e = await guard(req.params.id, req.user!);
     const file = req.params.kind === "original" ? e.originalFile : req.params.kind === "evidence" ? e.evidenceFile : null;
     if (!file) throw new HttpError(404, "Image not found");
-    res.setHeader("Cache-Control", "private, max-age=300"); res.type("image/jpeg").sendFile(path.join(EVIDENCE_DIR, file));
+    res.setHeader("Cache-Control", "private, max-age=300");
+    if (/^https?:\/\//i.test(file)) {
+      const response = await fetch(file);
+      if (!response.ok) throw new HttpError(502, "Evidence image unavailable");
+      res.type("image/jpeg").send(Buffer.from(await response.arrayBuffer()));
+    } else {
+      res.type("image/jpeg").sendFile(path.join(EVIDENCE_DIR, file));
+    }
   } catch (e) { next(e); }
 });
 

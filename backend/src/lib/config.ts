@@ -21,6 +21,6 @@ export const config = {
   jwtSecret: need("JWT_SECRET"),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
   cookieSecure: process.env.COOKIE_SECURE === "true",
-  origins: [process.env.CLIENT_ORIGIN, process.env.ADMIN_ORIGIN].filter(Boolean) as string[],
+  origins: [process.env.CLIENT_ORIGIN, process.env.ADMIN_ORIGIN, process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined].filter(Boolean) as string[],
   port: Number(process.env.PORT ?? 4000),
 };
