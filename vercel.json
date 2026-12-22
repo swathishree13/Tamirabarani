@@ -2,7 +2,8 @@
   "buildCommand": "npm run vercel-build",
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api" }
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/uploads/(.*)", "destination": "/api" }
   ],
   "functions": {
     "api/index.ts": {
