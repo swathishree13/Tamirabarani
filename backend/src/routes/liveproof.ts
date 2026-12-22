@@ -15,7 +15,9 @@ import { saveCloudinaryBuffer } from "../lib/upload";
 export const liveRouter = Router();
 // Private evidence storage: NOT under the public /uploads static mount. Files are streamed only through authorised routes.
 const EVIDENCE_DIR = path.resolve(BACKEND_ROOT, process.env.EVIDENCE_DIR ?? "private-evidence");
-fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+if (!process.env.CLOUDINARY_URL && !process.env.VERCEL) {
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+}
 export const MAX_ACCURACY_M = Number(process.env.LIVEPROOF_MAX_ACCURACY_M ?? 50);
 const MAX_AGE_MS = Number(process.env.LIVEPROOF_MAX_CAPTURE_AGE_MIN ?? 15) * 60_000;
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 2 } });
@@ -60,6 +62,7 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
       originalFile = await saveCloudinaryBuffer(o.buffer, "jpg", "thamirabarani/liveproof/original");
       evidenceFile = await saveCloudinaryBuffer(w.buffer, "jpg", "thamirabarani/liveproof/evidence");
     } else {
+      if (process.env.VERCEL) throw new HttpError(503, "CLOUDINARY_URL is required for LiveProof uploads on Vercel");
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, ef), w.buffer);
     }

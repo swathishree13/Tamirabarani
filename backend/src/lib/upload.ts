@@ -5,7 +5,9 @@ import crypto from "crypto";
 import { HttpError } from "../middleware/auth";
 import { BACKEND_ROOT } from "./config";
 export const UPLOAD_DIR = path.resolve(BACKEND_ROOT, process.env.UPLOAD_DIR ?? "uploads");
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+if (!process.env.CLOUDINARY_URL && !process.env.VERCEL) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
 export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 const sig = (b: Buffer) => b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? "jpg"
   : b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ? "png"
@@ -24,6 +26,7 @@ export async function saveImage(file?: Express.Multer.File): Promise<string> {
       throw new HttpError(502, "Image hosting is unavailable");
     }
   }
+  if (process.env.VERCEL) throw new HttpError(503, "CLOUDINARY_URL is required for image uploads on Vercel");
   const name = `${crypto.randomUUID()}.${ext}`;
   await fs.promises.writeFile(path.join(UPLOAD_DIR, name), file.buffer);
   return `/uploads/${name}`;
