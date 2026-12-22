@@ -23,7 +23,7 @@ routes.register=()=>form("Create account",[["name","Full name"],["email","Email"
 routes.forgot=()=>form("Reset password",[["email","Email","email"]],"Send reset link",async e=>{await api("/auth/forgot-password",{body:{email:val(e,"email")}});toast("If the account exists, a reset link was sent.")});
 routes.home=async()=>{const s=await api("/users/me/stats");const adm=U.role==="ADMINISTRATOR";
  const T=adm
-  ? [["campaigns","🌿","Campaigns","Create and manage"],["lpadmin","✅","Review evidence","LiveProof verification"],["notes","🔔","Notifications","Send updates"],["admin","🛡️","Verify groups","Approve organizations"]]
+  ? [["campaigns","🌿","Campaigns","Create and manage"],["lpadmin","📋","Submitted reports","Review all user reports"],["notes","🔔","Notifications","Send updates"],["admin","🛡️","Verify groups","Approve organizations"]]
   : [["report","📸","Report garbage","Live photo + GPS"],["liveproof","🛰️","LiveProof","Verified evidence"],["mine","📋","My reports","Track status"],["map","🗺️","Pollution map","Reports & hotspots"],["groups","👥","Groups","Join or lead"],["campaigns","🌿","Campaigns","Clean-up drives"],["certs","🏅","Certificates","Download PDF"],["notes","🔔","Notifications","Alerts & settings"]];
  const e=H(`<div><div class="c"><h2>Welcome, ${esc(U.profile?.fullName)}</h2><span class="t">${U.role.replace("_"," ")}</span></div>
  ${adm?"":`<div class="g stats">${[["reports","Reports"],["groups","Groups"],["campaigns","Campaigns"],["volunteerHours","Volunteer hours"],["certificates","Certificates"]].map(([k,l])=>`<div class="c"><b>${s[k]}</b>${l}</div>`).join("")}</div>`}
