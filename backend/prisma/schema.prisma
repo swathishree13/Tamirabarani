@@ -110,8 +110,6 @@ model User {
   status       AccountStatus @default(ACTIVE)
   suspendedReason String?
   notifPrefs   Json?
-  suspendedReason String?
-  notifPrefs Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   profile      Profile?
@@ -265,6 +263,7 @@ model Campaign {
   id String @id @default(uuid())
   title String
   description String?
+  exactLocation String?
   locationId String
   startsAt DateTime
   endsAt DateTime

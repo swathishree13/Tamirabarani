@@ -23,26 +23,33 @@ async function leaderOrAdmin(userId: string, role: string, campaignId: string) {
 }
 const overlap = (locationId: string, s: Date, e: Date, exceptId?: string) => prisma.campaign.findFirst({ where: { locationId, groupId: { not: null }, status: { in: ["RESERVED", "ONGOING"] }, startsAt: { lt: e }, endsAt: { gt: s }, ...(exceptId ? { id: { not: exceptId } } : {}) } });
 
-// ---- Admin: publish a campaign from verified reports ----
-campaignRouter.post("/", admin, async (req, res, next) => {
+// ---- Verified group leader: start a campaign from a verified report ----
+campaignRouter.post("/", async (req, res, next) => {
   try {
-    const d = z.object({ title: z.string().min(5), description: z.string().optional(), reportIds: z.array(z.string()).min(1), startsAt: z.coerce.date(), endsAt: z.coerce.date(),
-      capacity: z.number().int().min(1), safetyInstructions: z.string().min(5), timeSlots: z.array(z.string()).min(1), allowWeekday: z.boolean().default(false) }).parse(req.body);
+    if (req.user!.role !== "GROUP_LEADER") throw new HttpError(403, "Only a verified group leader can start a campaign");
+    const d = z.object({ groupId: z.string(), title: z.string().min(5), description: z.string().optional(), exactLocation: z.string().trim().min(3).max(300), reportIds: z.array(z.string()).min(1), startsAt: z.coerce.date(), endsAt: z.coerce.date(),
+      capacity: z.number().int().min(1), safetyInstructions: z.string().min(5), timeSlots: z.array(z.string()).min(1).optional(), allowWeekday: z.boolean().default(false) }).parse(req.body);
+    const group = await prisma.group.findUnique({ where: { id: d.groupId } });
+    if (!group || group.leaderId !== req.user!.id) throw new HttpError(403, "You can only start campaigns for a group you lead");
+    if (!group.verified) throw new HttpError(403, "Your group must be verified by an administrator before starting campaigns");
+    if (group.suspended) throw new HttpError(403, "This group is suspended");
     const day = d.startsAt.getDay();
     if (!d.allowWeekday && day !== 0 && day !== 6) throw new HttpError(400, "Primary cleaning days are Saturday and Sunday. Set allowWeekday for an additional date.");
-    if (d.endsAt <= d.startsAt) throw new HttpError(400, "End must be after start");
-    const reports = await prisma.pollutionReport.findMany({ where: { id: { in: d.reportIds }, status: { in: ["VERIFIED", "PRIORITIZED"] } } });
+    if (d.endsAt < d.startsAt) throw new HttpError(400, "Campaign end cannot be before its start");
+    const reports = await prisma.pollutionReport.findMany({ where: { id: { in: d.reportIds }, status: { in: ["VERIFIED", "PRIORITIZED"] } }, include: { location: true } });
     if (!reports.length) throw new HttpError(400, "Only verified or prioritized reports can be published as a campaign");
     const top = reports.reduce((a, b) => (b.priority > a.priority ? b : a));
+    const clash = await overlap(top.locationId, d.startsAt, d.endsAt);
+    if (clash) throw new HttpError(409, "This location already has an overlapping campaign");
     const cfg = await prisma.priorityConfig.upsert({ where: { id: 1 }, update: {}, create: {} });
     const campaign = await prisma.$transaction(async (tx) => {
-      const c = await tx.campaign.create({ data: { title: d.title, description: d.description, locationId: top.locationId, startsAt: d.startsAt, endsAt: d.endsAt, capacity: d.capacity,
-        safetyInstructions: d.safetyInstructions, timeSlots: d.timeSlots, wasteCategory: top.category, priorityLevel: top.priority >= cfg.hotspotThreshold ? "HIGH" : "NORMAL", status: "PUBLISHED", createdById: req.user!.id } });
+      await tx.pollutionLocation.update({ where: { id: top.locationId }, data: { label: d.exactLocation } });
+      const c = await tx.campaign.create({ data: { title: d.title, description: d.description, exactLocation: d.exactLocation, locationId: top.locationId, startsAt: d.startsAt, endsAt: d.endsAt, capacity: d.capacity,
+        safetyInstructions: d.safetyInstructions, timeSlots: d.timeSlots ?? ["09:00-12:00"], wasteCategory: top.category, priorityLevel: top.priority >= cfg.hotspotThreshold ? "HIGH" : "NORMAL", status: "RESERVED", groupId: d.groupId, createdById: req.user!.id } });
       await tx.pollutionReport.updateMany({ where: { id: { in: reports.map((r) => r.id) } }, data: { campaignId: c.id, status: "CAMPAIGN_ASSIGNED" } });
       return c;
     });
-    const leaders = await prisma.user.findMany({ where: { role: "GROUP_LEADER" }, select: { id: true } });
-    await notifyMany(leaders.map((l) => l.id), "New campaign available", `${campaign.title} is open for group reservation.`);
+    await notifyMany(await adminIds(), "Campaign started", `${group.name} started ${campaign.title}.`);
     await audit(req.user!.id, "campaign.publish", "Campaign", campaign.id);
     res.status(201).json({ campaign });
   } catch (e) { next(e); }
@@ -138,6 +145,7 @@ campaignRouter.post("/:id/join", async (req, res, next) => {
       const full = (await tx.participant.count({ where: { campaignId: c.id } })) >= (c.capacity ?? 0);
       const status = full ? "WAITLISTED" : "PENDING";
       await tx.participationRequest.upsert({ where: { campaignId_userId: { campaignId: c.id, userId: req.user!.id } }, update: { status }, create: { campaignId: c.id, userId: req.user!.id, status } });
+      await tx.user.updateMany({ where: { id: req.user!.id, role: "PUBLIC_USER" }, data: { role: "VOLUNTEER" } });
       return { c, status };
     }, SER);
     await notify(out.c.group!.leaderId, "Participation request", `A volunteer asked to join ${out.c.title}.`);
@@ -253,54 +261,31 @@ campaignRouter.post("/:id/completion", evidence, async (req, res, next) => {
     const f = req.files as Record<string, Express.Multer.File[]>;
     if (!f?.before?.length || !f?.after?.length) throw new HttpError(400, "At least one before and one after photograph are required");
     const before = await Promise.all(f.before.map(saveImage)), after = await Promise.all(f.after.map(saveImage));
-    const report = await prisma.$transaction(async (tx) => {
-      const r = await tx.completionReport.upsert({ where: { campaignId: c.id }, update: { ...d, beforePhotos: before, afterPhotos: after, status: "SUBMITTED", adminNote: null }, create: { campaignId: c.id, submittedById: req.user!.id, ...d, beforePhotos: before, afterPhotos: after } });
-      await tx.campaign.update({ where: { id: c.id }, data: { status: "COMPLETION_SUBMITTED" } });
-      return r;
+    const approvedParticipants = await prisma.participant.findMany({
+      where: { campaignId: c.id },
+      include: { attendance: true },
     });
-    await notifyMany(await adminIds(), "Completion to verify", `${c.title} submitted completion evidence.`);
-    res.status(201).json({ report });
-  } catch (e) { next(e); }
-});
-campaignRouter.post("/:id/completion/verify", admin, async (req, res, next) => {
-  try {
-    const { approve, note } = z.object({ approve: z.boolean(), note: z.string().optional() }).parse(req.body);
-    const c = await prisma.campaign.findUnique({ where: { id: req.params.id }, include: { group: true, completion: true } });
-    if (!c?.completion || c.status !== "COMPLETION_SUBMITTED") throw new HttpError(409, "No completion evidence awaiting verification");
-    await prisma.$transaction([
-      prisma.completionReport.update({ where: { id: c.completion.id }, data: { status: approve ? "VERIFIED" : "REJECTED", verifiedById: req.user!.id, adminNote: note } }),
-      prisma.campaign.update({ where: { id: c.id }, data: { status: approve ? "COMPLETED" : "ONGOING" } }),
-      ...(approve ? [prisma.pollutionReport.updateMany({ where: { campaignId: c.id }, data: { status: "CLEANING_COMPLETED" } })] : []),
-    ]);
-    if (approve) {
-      const eligible = await prisma.participant.findMany({
-        where: { campaignId: c.id, attendance: { verified: true, checkOutAt: { not: null } } },
-        include: { attendance: true },
-      });
-      await prisma.$transaction(async (tx) => {
-        for (const participant of eligible) {
-          await tx.certificateApproval.upsert({
-            where: { campaignId_userId: { campaignId: c.id, userId: participant.userId } },
-            update: { approved: true, decidedById: req.user!.id, decidedAt: new Date() },
-            create: { campaignId: c.id, userId: participant.userId, approved: true, decidedById: req.user!.id },
-          });
-          await tx.certificate.upsert({
-            where: { userId_campaignId: { userId: participant.userId, campaignId: c.id } },
-            update: {},
-            create: {
-              userId: participant.userId,
-              campaignId: c.id,
-              hours: Math.min(participant.attendance?.hours ?? 0, c.completion!.durationHours),
-              approvedById: req.user!.id,
-              serial: "TG-" + crypto.randomBytes(5).toString("hex").toUpperCase(),
-            },
-          });
-          await notify(participant.userId, "Certificate generated", `Your certificate for ${c.title} is ready to download.`);
-        }
-      });
+    await prisma.$transaction(async (tx) => {
+      await tx.completionReport.upsert({ where: { campaignId: c.id }, update: { ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id, adminNote: null }, create: { campaignId: c.id, submittedById: req.user!.id, ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id } });
+      await tx.campaign.update({ where: { id: c.id }, data: { status: "COMPLETED", endsAt: d.actualDate } });
+      await tx.pollutionReport.updateMany({ where: { campaignId: c.id }, data: { status: "CLEANING_COMPLETED" } });
+      for (const participant of approvedParticipants) {
+        await tx.certificateApproval.upsert({
+          where: { campaignId_userId: { campaignId: c.id, userId: participant.userId } },
+          update: { approved: true, decidedById: req.user!.id, decidedAt: new Date() },
+          create: { campaignId: c.id, userId: participant.userId, approved: true, decidedById: req.user!.id },
+        });
+        await tx.certificate.upsert({
+          where: { userId_campaignId: { userId: participant.userId, campaignId: c.id } },
+          update: {},
+          create: { userId: participant.userId, campaignId: c.id, hours: Math.min(participant.attendance?.hours || d.durationHours, d.durationHours), approvedById: req.user!.id, serial: "TG-" + crypto.randomBytes(5).toString("hex").toUpperCase() },
+        });
+      }
+    });
+    for (const participant of approvedParticipants) {
+      await notify(participant.userId, "Certificate generated", `Your certificate for ${c.title} is ready to download.`);
     }
-    await notify(c.group!.leaderId, approve ? "Completion approved" : "Completion needs changes", approve ? `${c.title} is verified. You can now approve certificates.` : note ?? "Please resubmit evidence.");
-    await audit(req.user!.id, approve ? "completion.verify" : "completion.reject", "Campaign", c.id);
-    res.json({ ok: true });
+    await audit(req.user!.id, "campaign.complete", "Campaign", c.id, { certificates: approvedParticipants.length });
+    res.status(201).json({ completed: true, certificates: approvedParticipants.length });
   } catch (e) { next(e); }
 });

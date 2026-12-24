@@ -40,6 +40,11 @@ app.use(cors({ origin: config.origins, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
+app.use(["/app.js", "/liveproof.js", "/styles.css", "/index.html"], (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  next();
+});
+
 app.get("/api/health", async (_req, res) => {
   try { await prisma.$queryRaw`SELECT 1`; res.json({ ok: true, db: "up" }); }
   catch { res.status(503).json({ ok: false, db: "down" }); }

@@ -20,22 +20,20 @@ function lpDetail(x,admin){const id="m"+Math.random().toString(36).slice(2,8),im
  return{h,init:()=>setTimeout(()=>{const m=lpMap(id,x.latitude,x.longitude,x.gpsAccuracy);setTimeout(()=>m.invalidateSize(),200)})}}
 routes.liveproof=async()=>{const{items}=await api("/liveproof/mine");let tab="ALL";
  const T=[["ALL","All",()=>1],["P","Pending",x=>["SUBMITTED","UNDER_REVIEW"].includes(x.status)],["VERIFIED","Verified",x=>x.status==="VERIFIED"],["REJECTED","Rejected",x=>x.status==="REJECTED"]];
- const w=H(`<div><div class="c"><h2>LiveProof</h2><p class="sub">Capture real-world evidence and help protect the Thamirabarani River.</p><button class="big" id="st">📸 Start Live Verification</button></div><div class="c"><h3 style="margin-top:0">My submitted evidence</h3><div class="steps" id="tb"></div><div id="ls"></div></div><div id="dt"></div></div>`,{"#st":()=>{LP_REPORT=null;go("lpnew")}});
+ const w=H(`<div><div class="c"><h2>My evidence</h2><p class="sub">Review reports you submitted and their verification status.</p><button class="big" id="st">📸 Submit a live report</button></div><div class="c"><h3 style="margin-top:0">Submitted reports</h3><div class="steps" id="tb"></div><div id="ls"></div></div><div id="dt"></div></div>`,{"#st":()=>{LP_REPORT=null;go("lpnew")}});
  const draw=()=>{w.querySelector("#tb").innerHTML=T.map(([k,l,f])=>`<button class="sm ${tab===k?"":"a"}" data-k="${k}">${l} (${items.filter(f).length})</button>`).join("");
   w.querySelectorAll("#tb button").forEach(b=>b.onclick=()=>{tab=b.dataset.k;draw()});const f=T.find(t=>t[0]===tab)[2],l=items.filter(f);
   w.querySelector("#ls").innerHTML=l.map(x=>`<div class="r"><span><b>${esc(x.ref)}</b> ${pill(x.status)}<br><small>${CATS[x.activityType]} · ${fmt(x.serverTimestamp)} · ±${Math.round(x.gpsAccuracy)} m</small></span><button class="a sm" data-i="${x.id}">Details</button></div>`).join("")||"<small>No evidence here yet.</small>";
   w.querySelectorAll("#ls button").forEach(b=>b.onclick=()=>run(async()=>{const x=(await api("/liveproof/"+b.dataset.i)).evidence,d=lpDetail(x,false),s=w.querySelector("#dt");s.innerHTML=d.h;d.init();s.scrollIntoView({behavior:"smooth"})}))};
  draw();return w};
 routes.lpnew=async()=>{
- const[{items:reps},cfg]=await Promise.all([api("/reports/mine"),api("/liveproof/config")]),MAXA=cfg.maxAccuracyM,name=U.profile?.fullName||"Volunteer";
+ const cfg=await api("/liveproof/config"),MAXA=cfg.maxAccuracyM,name=U.profile?.fullName||"Volunteer";
  let stream=null,facing="environment",live=null,fix=null,locked=false,orig=null,origBlob=null,evBlob=null,evUrl=null,capAt=null,wid=null,map,mk,circ,busy=false,key=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
  const stopStream=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null},stopGPS=()=>{if(wid!=null){navigator.geolocation?.clearWatch(wid);wid=null}},stopAll=()=>{stopStream();stopGPS()};
  addEventListener("hashchange",stopAll,{once:true});addEventListener("pagehide",stopAll,{once:true});
- const pre=LP_REPORT&&reps.find(r=>r.id===LP_REPORT);
- const e=H(`<div><div class="c"><h2>Live Field Verification</h2><p class="sub">Capture real-world evidence and help protect the Thamirabarani River.</p><div class="steps" id="sp">${["Identify","Capture","Locate","Submit"].map((s,i)=>`<div class="stp">0${i+1} ${s}</div>`).join("")}</div>
+ const e=H(`<div><div class="c"><h2>Submit a live report</h2><p class="sub">Use the camera and your live GPS location to report pollution.</p><div class="steps" id="sp">${["Capture","Locate","Submit"].map((s,i)=>`<div class="stp">0${i+1} ${s}</div>`).join("")}</div>
   <dl class="kv"><dt>Volunteer</dt><dd>${esc(name)}</dd><dt>Volunteer ID</dt><dd>${esc(String(U.id).slice(0,8).toUpperCase())}</dd></dl>
-  <label>Pollution report (optional)<select id="rp"><option value="">New field evidence (no report)</option>${reps.map(r=>`<option value="${r.id}" data-c="${r.category}" ${pre&&pre.id===r.id?"selected":""}>${CATS[r.category]} · ${new Date(r.createdAt).toLocaleDateString()} ${esc(r.address||"")}</option>`).join("")}</select></label>
-  <label>Activity category<select id="cat">${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${pre&&pre.category===k?"selected":""}>${v}</option>`).join("")}</select></label>
+  <label>What did you find?<select id="cat">${Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label>
   <label>Description (optional)<textarea id="desc" rows="2" maxlength="1000"></textarea></label></div>
  <div class="c"><h3 style="margin-top:0">Live camera</h3>${isSecureContext?"":`<div class="err">Camera and GPS need HTTPS (or localhost). Open this site over HTTPS.</div>`}
   <div class="cam"><video id="vid" playsinline muted autoplay hidden></video><img id="shot" alt="Captured evidence" hidden><span class="live" id="live" hidden>LIVE</span><div class="ph" id="ph"><span class="ic">📷</span><p>Open the live camera. Gallery photos are not accepted for LiveProof.</p></div></div>
@@ -45,14 +43,13 @@ routes.lpnew=async()=>{
   <div class="bar" id="b2" hidden><button class="a" id="retake">↺ Retake</button></div></div>
  <div class="c"><div class="gps"><h4>LIVE LOCATION</h4><div id="gst" class="chip wait">Acquiring GPS…</div><dl class="kv"><dt>Latitude</dt><dd id="la">Waiting…</dd><dt>Longitude</dt><dd id="lo">Waiting…</dd><dt>Accuracy</dt><dd id="ac">Waiting…</dd><dt>Acquired</dt><dd id="tt">Waiting…</dd><dt>Status</dt><dd id="vs">Waiting for GPS</dd></dl><button class="a sm" id="rl" style="background:#fff">↻ Retry location</button></div>
   <div id="map" style="height:280px"></div><small>Allowed accuracy: ±${MAXA} m. Browser GPS is recorded as evidence; it is not independent proof of presence.</small></div>
- <div class="c" id="ev" hidden><h3 style="margin-top:0">Evidence preview</h3><img id="evi" alt="Evidence" style="width:100%;border-radius:12px"><button class="big" id="sub" disabled>Submit Verified Evidence</button><small id="why"></small></div><div id="mo"></div></div>`,{
+ <div class="c" id="ev" hidden><h3 style="margin-top:0">Report preview</h3><img id="evi" alt="Report evidence" style="width:100%;border-radius:12px"><button class="big" id="sub" disabled>Submit live report</button><small id="why"></small></div><div id="mo"></div></div>`,{
   "#open":()=>openCam(),"#flip":async()=>{facing=facing==="environment"?"user":"environment";await openCam()},"#shut":()=>closeCam(),"#snap":()=>snap(),"#retake":async()=>{reset();await openCam()},
   "#rl":()=>retryLoc(),"#sub":()=>confirmSubmit()});
  const q=s=>e.querySelector(s),show=(s,v)=>q(s).hidden=!v;
- q("#rp").onchange=x=>{const o=x.target.selectedOptions[0];if(o.dataset.c)q("#cat").value=o.dataset.c};
  const cur=()=>locked?fix:live,okAcc=f=>f&&f.acc<=MAXA;
  function ui(){const f=cur(),photo=!!evBlob;
-  [1,photo,!!f,photo&&okAcc(f)].forEach((v,i)=>{const s=q("#sp").children[i];s.className="stp"+(v?" on":"")});
+  [photo,!!f,photo&&okAcc(f)].forEach((v,i)=>{const s=q("#sp").children[i];s.className="stp"+(v?" on":"")});
   const g=q("#gst");if(f){g.className="chip "+(okAcc(f)?"ok":"wait");g.textContent=okAcc(f)?"GPS Connected":"Low accuracy";q("#la").textContent=f.lat.toFixed(6);q("#lo").textContent=f.lng.toFixed(6);q("#ac").textContent="±"+Math.round(f.acc)+" m";q("#tt").textContent=fmt(f.ts);
    q("#vs").textContent=okAcc(f)?"Location acquired":`Accuracy is worse than ±${MAXA} m. Move to open sky and tap Retry location.`;
    if(map){mk?mk.setLatLng([f.lat,f.lng]):(mk=L.circleMarker([f.lat,f.lng],{radius:9,color:"#fff",weight:2,fillColor:"#dc2626",fillOpacity:1}).addTo(map));circ&&map.removeLayer(circ);circ=L.circle([f.lat,f.lng],{radius:Math.max(f.acc,8),color:"#dc2626",weight:2,fillColor:"#dc2626",fillOpacity:.15}).addTo(map);if(!map._z||locked){map.setView([f.lat,f.lng],17);map._z=1}}}
@@ -79,7 +76,7 @@ routes.lpnew=async()=>{
   m.querySelector("#no").onclick=()=>m.innerHTML="";m.querySelector("#yes").onclick=()=>run(async()=>{await submit();m.innerHTML=""}).finally(()=>{m.innerHTML=""})}
  async function submit(){if(busy)return;if(!evBlob||!origBlob)throw new Error("Capture a live photo first");if(!fix||!okAcc(fix))throw new Error("A valid GPS location within the accuracy limit is required");if(!navigator.onLine)throw new Error("You are offline. Reconnect and submit again. Your capture is kept.");
   busy=true;ui();const fd=new FormData();fd.append("original",origBlob,"original.jpg");fd.append("evidence",evBlob,"evidence.jpg");fd.append("latitude",fix.lat);fd.append("longitude",fix.lng);fd.append("accuracy",fix.acc);fd.append("capturedAt",capAt.toISOString());fd.append("activityType",q("#cat").value);fd.append("clientKey",key);
-  if(q("#desc").value.trim())fd.append("description",q("#desc").value.trim());if(q("#rp").value)fd.append("reportId",q("#rp").value);
+  if(q("#desc").value.trim())fd.append("description",q("#desc").value.trim());
   try{const r=await api("/liveproof",{body:fd});stopAll();LP_REPORT=null;const x=r.evidence;
    e.replaceChildren(H(`<div class="c" style="text-align:center"><div style="font-size:54px">✅</div><h2>Evidence submitted</h2><p class="sub">Your evidence is now awaiting administrator verification.</p><div class="chip ok" style="font-size:16px">Reference ${esc(x.ref)}</div><p><small>Received by server: ${fmt(x.serverTimestamp)}</small></p><div class="bar"><button id="vw">View details</button><button class="a" id="an">Start another</button><button class="a" id="my">My evidence</button></div></div>`,{"#vw":()=>{go("liveproof")},"#an":()=>{go("liveproof");setTimeout(()=>go("lpnew"))},"#my":()=>go("liveproof")}))}
   catch(x){if(x instanceof TypeError)throw new Error("Network error. Your capture is kept. Check the connection and submit again.");throw x}finally{busy=false}}

@@ -53,65 +53,6 @@ certRouter.get("/campaign/:id/eligible", async (req, res, next) => {
     res.json({ items: ps.map((p) => ({ userId: p.userId, name: p.user.profile?.fullName, hours: Math.min(p.attendance!.hours ?? 0, c.completion!.durationHours), decision: ap.find((a) => a.userId === p.userId)?.approved ?? null })) });
   } catch (e) { next(e); }
 });
-certRouter.post("/campaign/:id/decisions", async (req, res, next) => {
-  try {
-    const c = await needLeader(req.user!.id, req.user!.role, req.params.id);
-    if (c.status !== "COMPLETED") throw new HttpError(409, "Campaign completion is not verified");
-    const { decisions } = z.object({ decisions: z.array(z.object({ userId: z.string(), approve: z.boolean() })).min(1) }).parse(req.body);
-    const issued: string[] = [];
-    await prisma.$transaction(async (tx) => {
-      for (const d of decisions) {
-        if (d.userId === req.user!.id) throw new HttpError(403, "Leaders cannot approve their own certificate");
-        const p = await tx.participant.findUnique({ where: { campaignId_userId: { campaignId: c.id, userId: d.userId } }, include: { attendance: true } });
-        if (!p?.attendance?.verified || !p.attendance.checkOutAt) throw new HttpError(422, "Only volunteers with verified attendance are eligible");
-        await tx.certificateApproval.upsert({ where: { campaignId_userId: { campaignId: c.id, userId: d.userId } }, update: { approved: d.approve, decidedById: req.user!.id, decidedAt: new Date() }, create: { campaignId: c.id, userId: d.userId, approved: d.approve, decidedById: req.user!.id } });
-        if (d.approve) {
-          const hours = Math.min(p.attendance.hours ?? 0, c.completion!.durationHours);
-          await tx.certificate.upsert({ where: { userId_campaignId: { userId: d.userId, campaignId: c.id } }, update: {}, create: { userId: d.userId, campaignId: c.id, hours, approvedById: req.user!.id, serial: "TG-" + crypto.randomBytes(5).toString("hex").toUpperCase() } });
-          issued.push(d.userId);
-        }
-      }
-    });
-
-    certRouter.post("/campaign/:id/auto", async (req, res, next) => {
-      try {
-        const c = await needLeader(req.user!.id, req.user!.role, req.params.id);
-        if (c.status !== "COMPLETED") throw new HttpError(409, "Campaign completion is not verified");
-        const eligible = await prisma.participant.findMany({
-          where: { campaignId: c.id, attendance: { verified: true, checkOutAt: { not: null } } },
-          include: { attendance: true },
-        });
-        await prisma.$transaction(async (tx) => {
-          for (const participant of eligible) {
-            await tx.certificateApproval.upsert({
-              where: { campaignId_userId: { campaignId: c.id, userId: participant.userId } },
-              update: { approved: true, decidedById: req.user!.id, decidedAt: new Date() },
-              create: { campaignId: c.id, userId: participant.userId, approved: true, decidedById: req.user!.id },
-            });
-            await tx.certificate.upsert({
-              where: { userId_campaignId: { userId: participant.userId, campaignId: c.id } },
-              update: {},
-              create: {
-                userId: participant.userId,
-                campaignId: c.id,
-                hours: Math.min(participant.attendance?.hours ?? 0, c.completion!.durationHours),
-                approvedById: req.user!.id,
-                serial: "TG-" + crypto.randomBytes(5).toString("hex").toUpperCase(),
-              },
-            });
-            await notify(participant.userId, "Certificate generated", `Your certificate for ${c.title} is ready to download.`);
-          }
-        });
-        await audit(req.user!.id, "certificate.auto_generate", "Campaign", c.id, { count: eligible.length });
-        res.json({ issued: eligible.length });
-      } catch (e) { next(e); }
-    });
-    for (const d of decisions) await notify(d.userId, d.approve ? "Certificate available" : "Certificate not approved", d.approve ? `Your certificate for ${c.title} is ready to download.` : `A certificate was not approved for ${c.title}.`);
-    await audit(req.user!.id, "certificate.decide", "Campaign", c.id, { count: decisions.length });
-    res.json({ issued: issued.length });
-  } catch (e) { next(e); }
-});
-
 certRouter.post("/:id/revoke", requireRole("ADMINISTRATOR"), async (req, res, next) => {
   try { const c = await prisma.certificate.update({ where: { id: req.params.id }, data: { status: "REVOKED", revokedAt: new Date() } }); await audit(req.user!.id, "certificate.revoke", "Certificate", c.id); res.json({ ok: true }); } catch (e) { next(e); }
 });
