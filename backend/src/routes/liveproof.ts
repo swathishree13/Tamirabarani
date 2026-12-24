@@ -18,7 +18,7 @@ const EVIDENCE_DIR = path.resolve(BACKEND_ROOT, process.env.EVIDENCE_DIR ?? "pri
 if (!process.env.CLOUDINARY_URL && !process.env.VERCEL) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 }
-export const MAX_ACCURACY_M = Number(process.env.LIVEPROOF_MAX_ACCURACY_M ?? 50);
+export const MAX_ACCURACY_M = Number(process.env.LIVEPROOF_MAX_ACCURACY_M ?? 500);
 const MAX_AGE_MS = Number(process.env.LIVEPROOF_MAX_CAPTURE_AGE_MIN ?? 15) * 60_000;
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 2 } });
 const isJpeg = (b: Buffer) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;

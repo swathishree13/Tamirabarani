@@ -5,3 +5,6 @@ backend/uploads
 backend/private-evidence
 .vercel
 /public
+
+.vercel
+.env*

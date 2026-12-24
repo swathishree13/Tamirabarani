@@ -1,7 +1,7 @@
 /* Map hardening: OSM rejects tile requests without a Referer; also report when tiles/Leaflet fail to load. */
 if(typeof L==="undefined"){addEventListener("DOMContentLoaded",()=>setTimeout(()=>toast("Map library could not load. Check your internet connection and reload."),500))}
 else{const _tl=L.tileLayer;let bad=0;L.tileLayer=function(u,o={}){const t=_tl.call(L,u,{referrerPolicy:"strict-origin-when-cross-origin",crossOrigin:true,...o});t.on("tileerror",()=>{if(++bad===4)toast("Map tiles are not loading. Check internet and reload (Ctrl+F5).")});return t};}
-let U=null;const $=s=>document.querySelector(s),M=$("#m");
+let U=null;let renderGeneration=0;const $=s=>document.querySelector(s),M=$("#m");
 const toast=t=>{const e=$("#msg");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",3500)};
 async function api(p,o={}){const f=o.body instanceof FormData;const r=await fetch("/api"+p,{method:o.method||(o.body?"POST":"GET"),credentials:"include",headers:o.body&&!f?{"Content-Type":"application/json"}:{},body:o.body?(f?o.body:JSON.stringify(o.body)):undefined});
  if(r.status===204)return{};const j=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&U&&!p.startsWith("/auth/")){U=null;go("login");render();j.error="Session expired. Please log in again."}const e=new Error(j.error||"Request failed");e.data=j;throw e}return j}
@@ -14,8 +14,8 @@ const IC={home:"🏠",report:"📸",mine:"📋",map:"🗺️",groups:"👥",camp
 function nav(){const u=U?(U.role==="ADMINISTRATOR"?[["home","Home"]]:[["home","Home"],["report","Report"],["map","Map"]]):[["login","Login"],["register","Register"]];
  const cur=location.hash.slice(1)||"home";$("#nav").innerHTML=u.map(([k,l])=>`<a href="#${k}" class="${cur===k?"on":""}"><i>${IC[k]||"•"}</i><span>${l}</span></a>`).join("")+(U?`<a id="lo"><i>🚪</i><span>Logout</span></a>`:"");
  if(U)$("#lo").onclick=()=>run(async()=>{await api("/auth/logout",{method:"POST",body:{}});U=null;go("login");render()})}
-async function render(){nav();M.innerHTML="";const r=location.hash.slice(1)||(U?"home":"login");M.className=["login","register","forgot"].includes(r)?"narrow":"";window.scrollTo(0,0);if(!U&&!["login","register"].includes(r))return go("login");
- const f=routes[r];if(f)await run(async()=>{const el=await f();if(U&&r!=="home"&&!["login","register","forgot"].includes(r))M.append(H(`<a class="b a sm backhome" href="#home">← Home</a>`));M.append(el)})}
+async function render(){const generation=++renderGeneration;nav();M.replaceChildren();const r=location.hash.slice(1)||(U?"home":"login");M.className=["login","register","forgot"].includes(r)?"narrow":"";window.scrollTo(0,0);if(!U&&!["login","register"].includes(r))return go("login");
+ const f=routes[r];if(f)await run(async()=>{const el=await f();if(generation!==renderGeneration||r!==(location.hash.slice(1)||(U?"home":"login")))return;if(U&&r!=="home"&&!["login","register","forgot"].includes(r))M.append(H(`<a class="b a sm backhome" href="#home">← Home</a>`));M.append(el)})}
 addEventListener("hashchange",render);
 const form=(title,fields,btn,fn,extra="")=>H(`<div class="c"><h2>${title}</h2>${fields.map(([id,l,t="text",x=""])=>t==="select"?`<label>${l}<select id="${id}">${x}</select></label>`:t==="area"?`<label>${l}<textarea id="${id}" rows="3"></textarea></label>`:`<label>${l}<input id="${id}" type="${t}" ${x}></label>`).join("")}<button id="go">${btn}</button> ${extra}</div>`,{"#go":async(b)=>fn(b.closest(".c"))});
 routes.login=()=>form("Login",[["email","Email","email"],["pw","Password","password"]],"Login",async e=>{U=(await api("/auth/login",{body:{email:val(e,"email"),password:val(e,"pw")}})).user;go("home");render()},`<a href="#register">Create account</a> · <a href="#forgot">Forgot password</a>`);

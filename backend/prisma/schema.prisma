@@ -109,6 +109,8 @@ model User {
   role         Role     @default(PUBLIC_USER)
   status       AccountStatus @default(ACTIVE)
   suspendedReason String?
+  notifPrefs   Json?
+  suspendedReason String?
   notifPrefs Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
