@@ -64,6 +64,13 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
         evidenceFile = await saveCloudinaryBuffer(w.buffer, "jpg", "thamirabarani/liveproof/evidence");
       } catch (error) {
         console.error("LiveProof image hosting failed", error);
+        const reason = error instanceof Error ? error.message.toLowerCase() : "";
+        if (/invalid api key|api key.*invalid|unauthorized|returned 401/.test(reason))
+          throw new HttpError(502, "Cloudinary rejected its credentials. Check the Production CLOUDINARY_URL in Vercel and redeploy.");
+        if (/invalid signature|signature.*invalid/.test(reason))
+          throw new HttpError(502, "Cloudinary rejected the upload signature. Check the API secret in Vercel CLOUDINARY_URL.");
+        if (/returned 420|returned 429|rate limit|quota|credits/.test(reason))
+          throw new HttpError(502, "Cloudinary upload limit reached. Check the Cloudinary account and retry later.");
         throw new HttpError(502, "Image hosting is unavailable. Please retry shortly.");
       }
     } else {

@@ -53,7 +53,10 @@ export async function saveCloudinaryBuffer(buffer: Buffer, ext: "jpg" | "png" | 
   form.append("folder", folder);
   form.append("public_id", publicId);
   const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: form });
-  if (!response.ok) throw new Error(`Cloudinary returned ${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).slice(0, 500);
+    throw new Error(`Cloudinary returned ${response.status}${detail ? `: ${detail}` : ""}`);
+  }
   const result = await response.json() as { secure_url?: string };
   if (!result.secure_url) throw new Error("Cloudinary did not return a secure URL");
   return result.secure_url;
