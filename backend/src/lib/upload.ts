@@ -42,7 +42,8 @@ export async function saveCloudinaryBuffer(buffer: Buffer, ext: "jpg" | "png" | 
   const timestamp = Math.floor(Date.now() / 1000);
   const publicId = `${crypto.randomUUID()}`;
   const params = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
-  const signature = crypto.createHash("sha1").update(params + apiSecret).digest("hex");
+  // Cloudinary accepts SHA-256 signatures by default, and some accounts require it.
+  const signature = crypto.createHash("sha256").update(params + apiSecret).digest("hex");
   const form = new FormData();
   const bytes = new ArrayBuffer(buffer.byteLength);
   new Uint8Array(bytes).set(buffer);
