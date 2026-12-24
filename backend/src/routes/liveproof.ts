@@ -10,7 +10,7 @@ import { requireAuth, requireRole, HttpError } from "../middleware/auth";
 import { bbox, km } from "../lib/geo";
 import { audit } from "../lib/audit";
 import { notify, adminIds, notifyMany } from "../lib/notify";
-import { hasBlobStorage, readPrivateBlob, savePrivateBlob } from "../lib/upload";
+import { hasBlobStorage, readBlob, saveBlob } from "../lib/upload";
 
 export const liveRouter = Router();
 // Private evidence storage: NOT under the public /uploads static mount. Files are streamed only through authorised routes.
@@ -59,10 +59,10 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
     const of = `${id}-original.jpg`, ef = `${id}-evidence.jpg`;
     let originalFile = of, evidenceFile = ef;
     if (hasBlobStorage()) {
-      originalFile = await savePrivateBlob(o.buffer, `liveproof/${of}`, "image/jpeg");
-      evidenceFile = await savePrivateBlob(w.buffer, `liveproof/${ef}`, "image/jpeg");
+      originalFile = await saveBlob(o.buffer, `liveproof/${of}`, "image/jpeg");
+      evidenceFile = await saveBlob(w.buffer, `liveproof/${ef}`, "image/jpeg");
     } else {
-      if (process.env.VERCEL) throw new HttpError(503, "Connect a private Vercel Blob store before uploading LiveProof images.");
+      if (process.env.VERCEL) throw new HttpError(503, "Connect a public Vercel Blob store before uploading LiveProof images.");
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, ef), w.buffer);
     }
@@ -111,7 +111,7 @@ liveRouter.get("/:id/image/:kind", requireAuth, async (req, res, next) => {
     if (!file) throw new HttpError(404, "Image not found");
     res.setHeader("Cache-Control", "private, max-age=300");
     if (file.startsWith("vercel-blob:")) {
-      const blob = await readPrivateBlob(file);
+      const blob = await readBlob(file);
       res.type(blob.contentType).send(blob.buffer);
     } else if (/^https?:\/\//i.test(file)) {
       const response = await fetch(file);

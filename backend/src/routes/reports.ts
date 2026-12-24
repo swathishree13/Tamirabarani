@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ReportStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireRole, HttpError } from "../middleware/auth";
-import { upload, saveImage, readPrivateBlob } from "../lib/upload";
+import { upload, saveImage, readBlob } from "../lib/upload";
 import { bbox, km } from "../lib/geo";
 import { score } from "../lib/priority";
 import { audit } from "../lib/audit";
@@ -49,8 +49,8 @@ reportRouter.get("/:id/photo/:index", requireAuth, async (req, res, next) => {
     if (!Number.isInteger(index) || index < 0 || index >= report.photoUrls.length) throw new HttpError(404, "Image not found");
     const file = report.photoUrls[index];
     if (file.startsWith("vercel-blob:")) {
-      const blob = await readPrivateBlob(file);
-      res.setHeader("Cache-Control", "private, max-age=300");
+      const blob = await readBlob(file);
+      res.setHeader("Cache-Control", "public, max-age=3600");
       return res.type(blob.contentType).send(blob.buffer);
     }
     res.redirect(file.startsWith("/") || /^https?:\/\//i.test(file) ? file : `/uploads/${encodeURIComponent(file)}`);

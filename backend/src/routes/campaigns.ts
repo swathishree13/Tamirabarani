@@ -6,7 +6,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireRole, HttpError } from "../middleware/auth";
-import { saveImage, readPrivateBlob } from "../lib/upload";
+import { saveImage, readBlob } from "../lib/upload";
 import { notify, notifyMany, adminIds } from "../lib/notify";
 import { audit } from "../lib/audit";
 
@@ -301,8 +301,8 @@ campaignRouter.get("/:id/completion/image/:kind/:index", async (req, res, next) 
     if (!photos || !Number.isInteger(index) || index < 0 || index >= photos.length) throw new HttpError(404, "Image not found");
     const file = photos[index];
     if (file.startsWith("vercel-blob:")) {
-      const blob = await readPrivateBlob(file);
-      res.setHeader("Cache-Control", "private, max-age=300");
+      const blob = await readBlob(file);
+      res.setHeader("Cache-Control", "public, max-age=3600");
       return res.type(blob.contentType).send(blob.buffer);
     }
     res.redirect(file.startsWith("/") || /^https?:\/\//i.test(file) ? file : `/uploads/${encodeURIComponent(file)}`);
