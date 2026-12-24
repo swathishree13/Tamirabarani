@@ -79,6 +79,14 @@ liveRouter.get("/mine", requireAuth, async (req, res, next) => {
   try { res.json({ items: (await prisma.liveEvidence.findMany({ where: { volunteerId: req.user!.id }, include: inc, orderBy: { serverTimestamp: "desc" }, take: 500 })).map(view) }); } catch (e) { next(e); }
 });
 
+// Map feed for administrators and group leaders: expose locations and review status only.
+liveRouter.get("/map", requireAuth, requireRole("ADMINISTRATOR", "GROUP_LEADER"), async (_req, res, next) => {
+  try {
+    const items = await prisma.liveEvidence.findMany({ where: { status: "VERIFIED" }, select: { id: true, ref: true, activityType: true, latitude: true, longitude: true, gpsAccuracy: true, status: true, serverTimestamp: true }, orderBy: { serverTimestamp: "desc" }, take: 1000 });
+    res.json({ items });
+  } catch (e) { next(e); }
+});
+
 // Admin list with search / filters.
 liveRouter.get("/admin", requireAuth, requireRole("ADMINISTRATOR"), async (req, res, next) => {
   try {

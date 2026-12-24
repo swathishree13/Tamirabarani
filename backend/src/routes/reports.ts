@@ -67,10 +67,10 @@ reportRouter.get("/:id", requireAuth, async (req, res, next) => {
 // Map feed: verified+ reports for everyone logged in; unverified only for admins ("where authorized").
 reportRouter.get("/", requireAuth, async (req, res, next) => {
   try {
-    const admin = req.user!.role === "ADMINISTRATOR";
+    const canViewAll = req.user!.role === "ADMINISTRATOR" || req.user!.role === "GROUP_LEADER";
     const q = z.object({ category: z.string().optional(), status: z.string().optional() }).parse(req.query);
     const hidden: ReportStatus[] = ["SUBMITTED", "UNDER_VERIFICATION"];
-    const items = await prisma.pollutionReport.findMany({ where: { ...(admin ? {} : { OR: [{ status: { notIn: hidden } }, { reporterId: req.user!.id }] }), ...(q.category ? { category: q.category as any } : {}), ...(q.status ? { status: q.status as any } : {}) }, include: { location: true }, take: 1000 });
+    const items = await prisma.pollutionReport.findMany({ where: { ...(canViewAll ? {} : { OR: [{ status: { notIn: hidden } }, { reporterId: req.user!.id }] }), ...(q.category ? { category: q.category as any } : {}), ...(q.status ? { status: q.status as any } : {}) }, include: { location: true }, take: 1000 });
     const cfg = await prisma.priorityConfig.upsert({ where: { id: 1 }, update: {}, create: {} });
     res.json({ items: items.map((r) => ({ id: r.id, lat: r.location.latitude, lng: r.location.longitude, category: r.category, status: r.status, priority: r.priority, hotspot: r.priority >= cfg.hotspotThreshold, weight: r.priority, mine: r.reporterId === req.user!.id })) });
   } catch (e) { next(e); }

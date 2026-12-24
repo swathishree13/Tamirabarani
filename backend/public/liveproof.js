@@ -91,9 +91,29 @@ routes.lpnew=async()=>{
   catch(x){if(x instanceof TypeError)throw new Error("Network error. Your capture is kept. Check the connection and submit again.");throw x}finally{busy=false}}
  setTimeout(()=>{map=L.map("map").setView([8.7,77.7],9);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"Â© OpenStreetMap",maxZoom:19}).addTo(map);startWatch();ui()});return e};
 routes.lpadmin=async()=>{if(U.role!=="ADMINISTRATOR")throw new Error("Administrators only");
- const w=H(`<div><div class="c"><h2>Submitted reports</h2><div id="reports"></div></div></div>`);
- async function load(){const{items:reports}=await api("/admin/reports");
+ const w=H(`<div><div class="c"><h2>Submitted pollution reports</h2><div id="reports"></div></div><div class="c"><h2>Submitted live evidence</h2><div id="evidence"></div><div id="evidenceDetail"></div></div></div>`);
+ async function load(){
+  const[{items:reports},{items:evidence}]=await Promise.all([api("/admin/reports"),api("/liveproof/admin")]);
   const submitted=reports.filter(r=>["SUBMITTED","UNDER_VERIFICATION"].includes(r.status));
-  w.querySelector("#reports").innerHTML=submitted.map(r=>`<div class="r"><span><b>${esc(r.description||CATS[r.category]+" report")}</b><br><small>${esc(r.reporter.profile?.fullName||r.reporter.email)} Â· ${CATS[r.category]} Â· ${new Date(r.createdAt).toLocaleString()} Â· ${r.location.latitude.toFixed(5)}, ${r.location.longitude.toFixed(5)}</small>${r.photoUrls?.length?`<br><a target="_blank" href="/api/reports/${encodeURIComponent(r.id)}/photo/0">View submitted photo</a>`:""}</span><span><button class="rv" data-i="${r.id}" data-s="VERIFIED">Verify</button> <button class="a rv" data-i="${r.id}" data-s="CLOSED">Reject</button></span></div>`).join("")||"<small>No submitted pollution reports.</small>";
-  w.querySelectorAll(".rv").forEach(b=>b.onclick=()=>run(async()=>{const status=b.dataset.s;await api(`/reports/${b.dataset.i}/status`,{method:"PATCH",body:{status}});toast(status==="VERIFIED"?"Report verified":"Report rejected");await load()}))}
- await load();return w};
+  w.querySelector("#reports").innerHTML=submitted.map(r=>`<div class="r"><span><b>${esc(r.description||CATS[r.category]+" report")}</b><br><small>${esc(r.reporter.profile?.fullName||r.reporter.email)} · ${CATS[r.category]} · ${new Date(r.createdAt).toLocaleString()} · ${r.location.latitude.toFixed(5)}, ${r.location.longitude.toFixed(5)}</small>${r.photoUrls?.length?`<br><a target="_blank" href="/api/reports/${encodeURIComponent(r.id)}/photo/0">View submitted photo</a>`:""}</span><span><button class="rv" data-i="${r.id}" data-s="VERIFIED">Verify</button> <button class="a rv" data-i="${r.id}" data-s="CLOSED">Reject</button></span></div>`).join("")||"<small>No submitted pollution reports.</small>";
+  w.querySelectorAll(".rv").forEach(b=>b.onclick=()=>run(async()=>{const status=b.dataset.s;await api(`/reports/${b.dataset.i}/status`,{method:"PATCH",body:{status}});toast(status==="VERIFIED"?"Report verified":"Report rejected");await load()}));
+  const pending=evidence.filter(x=>["SUBMITTED","UNDER_REVIEW"].includes(x.status));
+  w.querySelector("#evidence").innerHTML=pending.map(x=>`<div class="r"><span><b>${esc(x.ref)}</b> ${pill(x.status)}<br><small>${esc(x.volunteer?.name||"Volunteer")} · ${CATS[x.activityType]} · ${fmt(x.serverTimestamp)} · ±${Math.round(x.gpsAccuracy)} m</small></span><button class="a sm evdetail" data-i="${x.id}">Review details</button></div>`).join("")||"<small>No submitted live evidence.</small>";
+  w.querySelectorAll(".evdetail").forEach(b=>{
+   b.onclick=()=>{
+    const x=pending.find(e=>e.id===b.dataset.i),d=lpDetail(x,true),slot=w.querySelector("#evidenceDetail");
+    slot.innerHTML=d.h;d.init();
+    slot.querySelectorAll("[data-s]").forEach(action=>{
+     action.onclick=()=>run(async()=>{
+      const status=action.dataset.s,remarks=slot.querySelector("#rm")?.value;
+      if(status==="REJECTED"&&!remarks?.trim())throw new Error("Add remarks before rejecting evidence");
+      await api(`/liveproof/${x.id}/review`,{method:"PATCH",body:{status,remarks}});
+      toast(`Evidence ${status.toLowerCase().replace("_"," ")}`);await load();
+     });
+    });
+    slot.scrollIntoView({behavior:"smooth",block:"start"});
+   };
+  });
+ }
+ await load();return w;
+};

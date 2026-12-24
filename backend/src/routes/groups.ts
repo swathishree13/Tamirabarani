@@ -10,7 +10,7 @@ groupRouter.use(requireAuth);
 const TYPES = ["NCC", "NSS", "SCHOOL", "COLLEGE", "NGO", "YOUTH_CLUB", "ENVIRONMENTAL_ORG", "INDEPENDENT", "OTHER"] as const;
 const form = z.object({ name: z.string().trim().min(3).max(80), type: z.enum(TYPES), description: z.string().max(1000).optional(),
   logoUrl: z.string().url().optional(), location: z.string().max(120).optional(), contactEmail: z.string().email().optional(),
-  contactPhone: z.string().regex(/^[0-9+\-\s]{8,15}$/).optional(), privacy: z.enum(["PUBLIC", "PRIVATE"]).default("PUBLIC") });
+  contactPhone: z.string().regex(/^[0-9+\-\s]{8,15}$/).optional() });
 
 // Ownership is enforced server-side on every leader action; leaderId is never accepted from the client.
 async function ownGroup(userId: string, id: string) {
@@ -23,10 +23,10 @@ const MAX_LED = Number(process.env.MAX_GROUPS_PER_LEADER ?? 3);
 
 groupRouter.post("/", async (req, res, next) => {
   try {
-    const d = form.parse(req.body) as { name: string; type: typeof TYPES[number]; description?: string; logoUrl?: string; location?: string; contactEmail?: string; contactPhone?: string; privacy: "PUBLIC" | "PRIVATE" }, uid = req.user!.id;
+    const d = form.parse(req.body) as { name: string; type: typeof TYPES[number]; description?: string; logoUrl?: string; location?: string; contactEmail?: string; contactPhone?: string }, uid = req.user!.id;
     if ((await prisma.group.count({ where: { leaderId: uid } })) >= MAX_LED) throw new HttpError(403, `Leaders may run at most ${MAX_LED} groups`);
     const group = await prisma.$transaction(async (tx) => {
-      const g = await tx.group.create({ data: { ...d, leader: { connect: { id: uid } }, members: { create: { userId: uid, role: "LEADER" } } } });
+      const g = await tx.group.create({ data: { ...d, privacy: "PUBLIC", leader: { connect: { id: uid } }, members: { create: { userId: uid, role: "LEADER" } } } });
       return g;
     });
     await audit(uid, "group.create", "Group", group.id);
@@ -69,11 +69,13 @@ groupRouter.post("/:id/requests", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 async function joinRequest(userId: string, groupId: string, leaderId: string) {
-  if (await prisma.groupMember.findUnique({ where: { groupId_userId: { groupId, userId } } })) throw new HttpError(409, "Already a member");
-  const existing = await prisma.membershipRequest.findUnique({ where: { groupId_userId: { groupId, userId } } });
-  if (existing?.status === "PENDING") throw new HttpError(409, "Request already pending");
-  await prisma.membershipRequest.upsert({ where: { groupId_userId: { groupId, userId } }, update: { status: "PENDING" }, create: { groupId, userId } });
-  await prisma.notification.create({ data: { userId: leaderId, title: "New membership request", body: "A volunteer asked to join your group." } });
+  await prisma.$transaction(async (tx) => {
+    if (await tx.groupMember.findUnique({ where: { groupId_userId: { groupId, userId } } })) throw new HttpError(409, "Already a member");
+    const existing = await tx.membershipRequest.findUnique({ where: { groupId_userId: { groupId, userId } } });
+    if (existing?.status === "PENDING") throw new HttpError(409, "Request already pending");
+    await tx.membershipRequest.upsert({ where: { groupId_userId: { groupId, userId } }, update: { status: "PENDING" }, create: { groupId, userId } });
+    await tx.notification.create({ data: { userId: leaderId, title: "New membership request", body: "A volunteer asked to join your group." } });
+  });
 }
 groupRouter.get("/:id/requests", async (req, res, next) => {
   try {
@@ -123,7 +125,7 @@ groupRouter.post("/:id/invitations", async (req, res, next) => {
     await ownGroup(req.user!.id, req.params.id);
     const { days, maxUses } = z.object({ days: z.number().int().min(1).max(90).default(7), maxUses: z.number().int().min(1).optional() }).parse(req.body);
     const inv = await prisma.invitation.create({ data: { groupId: req.params.id, createdById: req.user!.id, token: crypto.randomBytes(24).toString("base64url"), expiresAt: new Date(Date.now() + days * 864e5), maxUses } });
-    const url = `${process.env.CLIENT_ORIGIN}/join/${inv.token}`;
+    const url = `${process.env.CLIENT_ORIGIN?.replace(/\/+$/, "")}/#join/${inv.token}`;
     res.status(201).json({ invitation: inv, url, whatsapp: `https://wa.me/?text=${encodeURIComponent("Join our river-cleaning group on Thamirabarani Guardian: " + url)}` });
   } catch (e) { next(e); }
 });
