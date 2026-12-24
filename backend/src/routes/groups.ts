@@ -26,7 +26,7 @@ groupRouter.post("/", async (req, res, next) => {
     const d = form.parse(req.body), uid = req.user!.id;
     if ((await prisma.group.count({ where: { leaderId: uid } })) >= MAX_LED) throw new HttpError(403, `Leaders may run at most ${MAX_LED} groups`);
     const group = await prisma.$transaction(async (tx) => {
-      const g = await tx.group.create({ data: { ...d, leaderId: uid, members: { create: { userId: uid, role: "LEADER" } } } });
+      const g = await tx.group.create({ data: { ...d, leader: { connect: { id: uid } }, members: { create: { userId: uid, role: "LEADER" } } } });
       return g;
     });
     await audit(uid, "group.create", "Group", group.id);

@@ -26,7 +26,7 @@ reportRouter.post("/", requireAuth, upload.single("photo"), async (req, res, nex
     if (dup && !d.confirmDuplicate) return res.status(409).json({ error: "A similar report exists within 30 m in the last 7 days", duplicateOf: dup.id });
     const url = await saveImage(req.file);
     const loc = await prisma.pollutionLocation.create({ data: { latitude: d.latitude, longitude: d.longitude, label: d.address } });
-    const report = await prisma.pollutionReport.create({ data: { reporterId: req.user!.id, locationId: loc.id, description: d.description ?? "", photoUrls: [url], category: d.category, address: d.address, wasteVolume: d.wasteVolume, priority: await score({ ...d }) } });
+    const report = await prisma.pollutionReport.create({ data: { reporterId: req.user!.id, locationId: loc.id, description: d.description ?? "", photoUrls: [url], category: d.category, address: d.address, wasteVolume: d.wasteVolume, priority: await score({ latitude: d.latitude, longitude: d.longitude, category: d.category, wasteVolume: d.wasteVolume }) } });
     // Recurrence: a new report near a location cleaned by a completed campaign.
     const prev = await prisma.campaign.findFirst({ where: { status: "COMPLETED", location: { latitude: b.lat, longitude: b.lng } }, include: { location: true } });
     if (prev && km(d.latitude, d.longitude, prev.location.latitude, prev.location.longitude) <= 0.05) {

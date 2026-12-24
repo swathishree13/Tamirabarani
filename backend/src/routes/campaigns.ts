@@ -266,7 +266,7 @@ campaignRouter.post("/:id/completion", evidence, async (req, res, next) => {
       include: { attendance: true },
     });
     await prisma.$transaction(async (tx) => {
-      await tx.completionReport.upsert({ where: { campaignId: c.id }, update: { ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id, adminNote: null }, create: { campaignId: c.id, submittedById: req.user!.id, ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id } });
+      await tx.completionReport.upsert({ where: { campaignId: c.id }, update: { ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id, adminNote: null }, create: { campaign: { connect: { id: c.id } }, submittedById: req.user!.id, ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id } });
       await tx.campaign.update({ where: { id: c.id }, data: { status: "COMPLETED", endsAt: d.actualDate } });
       await tx.pollutionReport.updateMany({ where: { campaignId: c.id }, data: { status: "CLEANING_COMPLETED" } });
       for (const participant of approvedParticipants) {

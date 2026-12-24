@@ -72,8 +72,17 @@ routes.lpnew=async()=>{
   origBlob=await new Promise(r=>c.toBlob(r,"image/jpeg",.92));if(!origBlob)throw new Error("Could not capture the photo");
   q("#gst").className="chip wait";q("#gst").textContent="Locking precise GPS…";const f=await bestFix(9000,MAXA)||(live&&Date.now()-live.ts<30000?live:null);fix=f;locked=!!f;
   await stamp();closeCam();show("#ph",0);show("#shot",1);show("#b2",1);ui();if(!f)toast("Photo captured, but GPS is missing. Tap Retry location.");else if(!okAcc(f))toast(`GPS accuracy ±${Math.round(f.acc)} m is too low. Move to open sky and tap Retry location.`);else toast("Live photo captured and location locked");e.scrollIntoView?.()}finally{sb.disabled=false}}
- function confirmSubmit(){const f=fix,m=q("#mo");m.innerHTML=`<div class="modal"><div><h3 style="margin-top:0">Confirm evidence</h3><img src="${evUrl}" alt="" style="width:100%;border-radius:12px"><dl class="kv"><dt>Volunteer</dt><dd>${esc(name)}</dd><dt>Category</dt><dd>${CATS[q("#cat").value]}</dd><dt>Captured</dt><dd>${fmt(capAt)}</dd><dt>Latitude</dt><dd>${f.lat.toFixed(6)}</dd><dt>Longitude</dt><dd>${f.lng.toFixed(6)}</dd><dt>Accuracy</dt><dd>±${Math.round(f.acc)} m</dd></dl><div class="bar"><button class="a" id="no">Cancel</button><button id="yes">Confirm &amp; submit</button></div></div></div>`;
-  m.querySelector("#no").onclick=()=>m.innerHTML="";m.querySelector("#yes").onclick=()=>run(async()=>{await submit();m.innerHTML=""}).finally(()=>{m.innerHTML=""})}
+ function confirmSubmit(){const f=fix,m=q("#mo");if(!evBlob||!origBlob||!f||!okAcc(f)){toast("Capture a live photo and acquire valid GPS before submitting");return}m.innerHTML=`<div class="modal"><div><h3 style="margin-top:0">Confirm live report</h3><img src="${evUrl}" alt="" style="width:100%;border-radius:12px"><dl class="kv"><dt>Volunteer</dt><dd>${esc(name)}</dd><dt>Category</dt><dd>${CATS[q("#cat").value]}</dd><dt>Captured</dt><dd>${fmt(capAt)}</dd><dt>Latitude</dt><dd>${f.lat.toFixed(6)}</dd><dt>Longitude</dt><dd>${f.lng.toFixed(6)}</dd><dt>Accuracy</dt><dd>±${Math.round(f.acc)} m</dd></dl><div class="bar"><button type="button" class="a" id="no">Cancel</button><button type="button" id="yes">Confirm &amp; submit</button></div></div></div>`;
+  m.querySelector("#no").onclick=()=>m.innerHTML="";
+  m.querySelector("#yes").onclick=async()=>{
+   const yes=m.querySelector("#yes"),no=m.querySelector("#no");yes.disabled=true;no.disabled=true;yes.textContent="Submitting...";
+   try{await submit();m.innerHTML=""}
+   catch(x){
+    const message=x.message+(x.data?.fields?": "+Object.values(x.data.fields).flat().join(", "):"");
+    let err=m.querySelector("#submitError");if(!err){err=document.createElement("p");err.id="submitError";err.className="err";m.querySelector(".modal > div").insertBefore(err,m.querySelector(".bar"))}
+    err.textContent=message;yes.disabled=false;no.disabled=false;yes.textContent="Retry submission";
+   }
+  }}
  async function submit(){if(busy)return;if(!evBlob||!origBlob)throw new Error("Capture a live photo first");if(!fix||!okAcc(fix))throw new Error("A valid GPS location within the accuracy limit is required");if(!navigator.onLine)throw new Error("You are offline. Reconnect and submit again. Your capture is kept.");
   busy=true;ui();const fd=new FormData();fd.append("original",origBlob,"original.jpg");fd.append("evidence",evBlob,"evidence.jpg");fd.append("latitude",fix.lat);fd.append("longitude",fix.lng);fd.append("accuracy",fix.acc);fd.append("capturedAt",capAt.toISOString());fd.append("activityType",q("#cat").value);fd.append("clientKey",key);
   if(q("#desc").value.trim())fd.append("description",q("#desc").value.trim());

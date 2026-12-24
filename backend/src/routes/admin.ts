@@ -46,10 +46,15 @@ adminCenter.post("/groups/:id/suspend", ah(async (req, res) => {
   await notify(g.leaderId, suspend ? "Group suspended" : "Group restored", reason); await audit(req.user.id, suspend ? "group.suspend" : "group.restore", "Group", g.id, { reason }); res.json({ ok: true });
 }));
 adminCenter.post("/groups/:id/verify", ah(async (req, res) => {
-  const g = await prisma.group.update({ where: { id: req.params.id }, data: { verified: true } });
-  await prisma.user.update({ where: { id: g.leaderId }, data: { role: "GROUP_LEADER" } });
-  if (g.organizationId) await prisma.organization.update({ where: { id: g.organizationId }, data: { verified: true } });
-  await audit(req.user.id, "group.verify", "Group", g.id); res.json({ ok: true });
+  const result = await prisma.$transaction(async (tx) => {
+    const group = await tx.group.findUnique({ where: { id: req.params.id }, select: { id: true, leaderId: true, organizationId: true } });
+    if (!group) throw new HttpError(404, "Group not found");
+    await tx.group.update({ where: { id: group.id }, data: { verified: true } });
+    await tx.user.update({ where: { id: group.leaderId }, data: { role: "GROUP_LEADER" } });
+    if (group.organizationId) await tx.organization.update({ where: { id: group.organizationId }, data: { verified: true } });
+    return group;
+  });
+  await audit(req.user.id, "group.verify", "Group", result.id); res.json({ ok: true });
 }));
 adminCenter.get("/organizations", ah(async (_q, res) => res.json({ items: await prisma.organization.findMany({ include: { _count: { select: { groups: true, profiles: true } } } }) })));
 adminCenter.post("/organizations/:id/verify", ah(async (req, res) => { await prisma.organization.update({ where: { id: req.params.id }, data: { verified: true } }); await audit(req.user.id, "organization.verify", "Organization", req.params.id); res.json({ ok: true }); }));
