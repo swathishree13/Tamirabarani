@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { deleteExpiredRecords } from "../lib/notify";
 import { requireAuth, requireRole } from "../middleware/auth";
 
 export const userRouter = Router();
@@ -31,7 +32,7 @@ userRouter.patch("/me/profile", async (req, res, next) => {
 });
 
 userRouter.get("/me/notifications", async (req, res, next) => {
-  try { res.json({ items: await prisma.notification.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: "desc" }, take: 50 }) }); }
+  try { await deleteExpiredRecords(); res.json({ items: await prisma.notification.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: "desc" }, take: 50 }) }); }
   catch (e) { next(e); }
 });
 userRouter.post("/me/notifications/:id/read", async (req, res, next) => {

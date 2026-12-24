@@ -13,6 +13,7 @@ import { groupRouter, inviteRouter } from "./routes/groups";
 import { campaignRouter } from "./routes/campaigns";
 import { certRouter, verifyRouter } from "./routes/certificates";
 import { sendReminders } from "./lib/reminders";
+import { deleteExpiredRecords } from "./lib/notify";
 import { liveRouter } from "./routes/liveproof";
 import { adminCenter } from "./routes/admin";
 import path from "path";
@@ -49,6 +50,17 @@ app.get("/api/health", async (_req, res) => {
   try { await prisma.$queryRaw`SELECT 1`; res.json({ ok: true, db: "up" }); }
   catch { res.status(503).json({ ok: false, db: "down" }); }
 });
+app.get("/api/cron/notifications", async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.get("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "Unauthorized" });
+  try {
+    const deleted = await deleteExpiredRecords();
+    res.json({ ok: true, deleted });
+  } catch (error) {
+    console.error("Expired notification cleanup failed", error);
+    res.status(500).json({ error: "Notification cleanup failed" });
+  }
+});
 app.use("/api/auth", authRouter);
 app.use("/api/users", userRouter);
 app.use("/api/admin", adminRouter);
@@ -72,6 +84,7 @@ app.use((e: unknown, _req: Request, res: Response, _next: NextFunction) => {
 if (require.main === module) {
   app.listen(config.port, "0.0.0.0", () => console.log(`\nThamirabarani Guardian running\n  Open: http://localhost:${config.port}\n  Health: http://localhost:${config.port}/api/health\n`));
   setInterval(() => sendReminders().catch(console.error), 3600_000);
+  setInterval(() => deleteExpiredRecords().catch(console.error), 86400_000);
 }
 
 export default app;

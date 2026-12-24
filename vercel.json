@@ -5,6 +5,9 @@
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/uploads/(.*)", "destination": "/api" }
   ],
+  "crons": [
+    { "path": "/api/cron/notifications", "schedule": "0 2 * * *" }
+  ],
   "functions": {
     "api/index.ts": {
       "includeFiles": "backend/public/**",

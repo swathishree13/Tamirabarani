@@ -66,6 +66,10 @@ adminCenter.get("/reports", ah(async (req, res) => {
   res.json({ items: await prisma.pollutionReport.findMany({ where: { mergedIntoId: null, ...(q.category ? { category: q.category as any } : {}), ...(q.status ? { status: q.status as any } : {}), ...(q.minPriority ? { priority: { gte: q.minPriority } } : {}),
     ...((q.from || q.to) ? { createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) } } : {}), ...(q.district ? { location: { district: q.district } } : {}) }, include: { location: true, reporter: { select: { email: true, profile: { select: { fullName: true } } } } }, orderBy: { createdAt: "desc" }, take: 200 }) });
 }));
+adminCenter.get("/reports/review-history", ah(async (_req, res) => {
+  const items = await prisma.auditLog.findMany({ where: { action: { in: ["report.status", "liveproof.review"] }, createdAt: { gte: new Date(Date.now() - 15 * 864e5) } }, orderBy: { createdAt: "desc" }, take: 1000, include: { actor: { select: { email: true } } } });
+  res.json({ items });
+}));
 adminCenter.patch("/reports/:id/priority", ah(async (req, res) => { const { priority } = z.object({ priority: z.number().min(0) }).parse(req.body); const r = await prisma.pollutionReport.update({ where: { id: req.params.id }, data: { priority } }); await audit(req.user.id, "report.priority", "PollutionReport", r.id, { priority }); res.json({ report: r }); }));
 adminCenter.get("/reports/:id/duplicates", ah(async (req, res) => {
   const r = await prisma.pollutionReport.findUnique({ where: { id: req.params.id }, include: { location: true } }); if (!r) throw new HttpError(404, "Not found");
@@ -143,7 +147,8 @@ adminCenter.get("/export/summary.pdf", ah(async (req, res) => {
 
 adminCenter.get("/audit-logs", ah(async (req, res) => {
   const q = z.object({ action: z.string().optional(), actorId: z.string().optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
-  res.json({ items: await prisma.auditLog.findMany({ where: { ...(q.action ? { action: { contains: q.action } } : {}), ...(q.actorId ? { actorId: q.actorId } : {}) }, orderBy: { createdAt: "desc" }, take: 50, skip: (q.page - 1) * 50, include: { actor: { select: { email: true } } } }) });
+  const reviewHistory = q.action === "report.status" || q.action === "liveproof.review";
+  res.json({ items: await prisma.auditLog.findMany({ where: { ...(q.action ? { action: { contains: q.action } } : {}), ...(q.actorId ? { actorId: q.actorId } : {}), ...(reviewHistory ? { createdAt: { gte: new Date(Date.now() - 15 * 864e5) } } : {}) }, orderBy: { createdAt: "desc" }, take: 50, skip: (q.page - 1) * 50, include: { actor: { select: { email: true } } } }) });
 }));
 adminCenter.get("/settings", ah(async (_q, res) => res.json({ priority: await prisma.priorityConfig.upsert({ where: { id: 1 }, update: {}, create: {} }) })));
 adminCenter.put("/settings", ah(async (req, res) => {

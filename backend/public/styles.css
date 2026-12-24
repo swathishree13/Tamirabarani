@@ -49,7 +49,7 @@ input[type=range]{padding:0;accent-color:var(--acc);margin-bottom:6px}input[type
 .kv{display:grid;grid-template-columns:118px 1fr;gap:6px 10px;font-size:14px;margin:10px 0}.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600;word-break:break-word}
 .stp{flex:1 1 84px;text-align:center;padding:8px 4px;border-radius:12px;background:#e9efeb;color:var(--mut);font-weight:700;font-size:12px}.stp.on{background:var(--g);color:#fff}.stp.cur{outline:2px solid var(--gold);outline-offset:1px}
 .imgs{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.imgs img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}.imgs figcaption{font-size:12px;color:var(--mut);margin-top:4px}.imgs figure{margin:0}
-.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px 0 12px;vertical-align:-1px}.dot.r{background:#dc2626}.dot.o{background:#d97706}.dot.g{background:#14532d}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px 0 12px;vertical-align:-1px}.dot.red{background:#dc2626}.dot.o{background:#d97706}.dot.g{background:#14532d}
 .gps{background:linear-gradient(135deg,var(--g),#1a5a47);color:#fff;border-radius:14px;padding:16px;margin:12px 0}.gps .kv{color:#fff}.gps dt{color:#bfe3d5}.gps h4{margin:0 0 6px;letter-spacing:.12em;font-size:12px;color:var(--gold)}
 .err{background:#fee2e2;color:#7f1d1d;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}.filters{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.filters input,.filters select{margin:0}
 .row2{display:grid;gap:10px;grid-template-columns:1fr 1fr}.leaflet-container{font:inherit}
