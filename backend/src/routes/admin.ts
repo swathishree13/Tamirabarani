@@ -47,6 +47,7 @@ adminCenter.post("/groups/:id/suspend", ah(async (req, res) => {
 }));
 adminCenter.post("/groups/:id/verify", ah(async (req, res) => {
   const g = await prisma.group.update({ where: { id: req.params.id }, data: { verified: true } });
+  await prisma.user.update({ where: { id: g.leaderId }, data: { role: "GROUP_LEADER" } });
   if (g.organizationId) await prisma.organization.update({ where: { id: g.organizationId }, data: { verified: true } });
   await audit(req.user.id, "group.verify", "Group", g.id); res.json({ ok: true });
 }));

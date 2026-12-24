@@ -11,7 +11,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const val=(e,id)=>e.querySelector("#"+id).value;const dl=(path)=>location.href="/api"+path;
 const CATS={PLASTIC:"Plastic",FOOD:"Food",TEXTILE:"Textile",RELIGIOUS:"Religious",MEDICAL:"Medical",HAZARDOUS:"Hazardous",MIXED:"Mixed",OTHER:"Other"};
 const IC={home:"",lpnew:"",campaigns:"",groups:"",map:"",liveproof:"",notes:"",certs:"",admin:"",lpadmin:"",login:"",register:"",logout:""};const routes={};const go=r=>location.hash=r;
-function nav(){const u=U?(U.role==="ADMINISTRATOR"?[["home","Home"]]:[["home","Home"],["lpnew","Live report"],["campaigns","Campaigns"],["groups","Groups"],["map","Map"]]):[["login","Login"],["register","Register"]];
+function nav(){const u=U?(U.role==="ADMINISTRATOR"?[["home","Home"]]:U.role==="GROUP_LEADER"?[["home","Home"],["lpnew","Live report"],["campaigns","Campaigns"],["groups","Groups"],["map","Map"]]:[["home","Home"],["lpnew","Live report"],["groups","Groups"],["map","Map"]]):[["login","Login"],["register","Register"]];
  const cur=location.hash.slice(1)||"home";$("#nav").innerHTML=u.map(([k,l])=>`<a href="#${k}" class="${cur===k?"on":""}"><span>${l}</span></a>`).join("")+(U?`<a id="lo"><span>Logout</span></a>`:"");
  if(U)$("#lo").onclick=()=>run(async()=>{await api("/auth/logout",{method:"POST",body:{}});U=null;go("login");render()})}
 async function render(){const generation=++renderGeneration;nav();M.replaceChildren();const r=location.hash.slice(1)||(U?"home":"login");M.className=["login","register","forgot"].includes(r)?"narrow":"";window.scrollTo(0,0);if(!U&&!["login","register"].includes(r))return go("login");
@@ -27,8 +27,9 @@ routes.home=async()=>{const adm=U.role==="ADMINISTRATOR";
  if(adm){
   actions=[["lpadmin","Review reports","Check live evidence"],["admin","Verify groups","Manage organizations"],["campaigns","Campaigns","Review and monitor"],["notes","Notifications","Send updates"]];
  }else{
-  actions=[["lpnew","Submit live report","Camera + live GPS"],["campaigns","Campaigns","Join a clean-up"],["groups","Groups","Join or create"],["liveproof","My evidence","View submitted reports"],["map","Pollution map","See verified locations"],["notes","Notifications","Read updates"]];
-  if(["VOLUNTEER","GROUP_LEADER"].includes(U.role))actions.push(["certs","Certificates","View certificates"]);
+   actions=[["lpnew","Submit live report","Camera + live GPS"],["groups","Groups","Join or create"],["liveproof","My evidence","View submitted reports"],["map","Pollution map","See verified locations"],["notes","Notifications","Read updates"]];
+   if(U.role==="GROUP_LEADER")actions.splice(1,0,["campaigns","Campaigns","Manage clean-up campaigns"]);
+   if(["VOLUNTEER","GROUP_LEADER"].includes(U.role))actions.push(["certs","Certificates","View certificates"]);
  }
  const e=H(`<div class="home-shell">
   <section class="welcome-card"><div><small>Welcome back</small><h1>${name}</h1></div><span class="role-pill">${U.role.replace("_"," ")}</span></section>
@@ -55,7 +56,7 @@ async function leader(gid,slot){const[d,rq,iv]=await Promise.all([api(`/groups/$
  {".dc":async x=>{await api(`/groups/${gid}/requests/${x.dataset.r}/decision`,{body:{approve:x.dataset.a==="1"}});leader(gid,slot)},".rv":async x=>{await api(`/groups/${gid}/invitations/${x.dataset.i}`,{method:"DELETE"});leader(gid,slot)},
  "#ni":async()=>{const r=await api(`/groups/${gid}/invitations`,{body:{days:7}});slot.querySelector("#il").innerHTML=`<p><input readonly value="${r.url}"> <a class="b" target="_blank" href="${r.whatsapp}">Share on WhatsApp</a></p>`;navigator.clipboard?.writeText(r.url)}}))}
 routes.join=async()=>{};
-routes.campaigns=async()=>{if(U.role==="ADMINISTRATOR")return routes.admin();const[l,mine,groups,managed]=await Promise.all([api("/campaigns?view=upcoming"),api("/campaigns/participations/mine"),U.role==="GROUP_LEADER"?api("/groups/mine"):Promise.resolve({items:[]}),U.role==="GROUP_LEADER"?api("/campaigns/mine"):Promise.resolve({items:[]})]);const leaderGroups=groups.items.map(m=>m.group).filter(g=>g.verified&&!g.suspended);let create="",completion="";
+routes.campaigns=async()=>{if(U.role==="ADMINISTRATOR")return routes.admin();if(U.role!=="GROUP_LEADER")throw new Error("Campaign access is available after your group is verified and approved");const[l,mine,groups,managed]=await Promise.all([api("/campaigns?view=upcoming"),api("/campaigns/participations/mine"),api("/groups/mine"),api("/campaigns/mine")]);const leaderGroups=groups.items.map(m=>m.group).filter(g=>g.verified&&!g.suspended);let create="",completion="";
  if(U.role==="GROUP_LEADER"){
   const reports=(await api("/reports?status=VERIFIED")).items.filter(r=>r.status==="VERIFIED"||r.status==="PRIORITIZED");
   create=leaderGroups.length?`<div class="c"><h2>Start a campaign</h2><label>Verified group<select id="lcg">${leaderGroups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></label><label>Verified report<select id="lcr">${reports.map(r=>`<option value="${r.id}">${esc(CATS[r.category])} · ${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</option>`).join("")}</select></label><label>Exact location<input id="lca" maxlength="300" placeholder="Enter street, landmark, village or full address"></label><label>Campaign title<input id="lct" maxlength="100"></label><label>Description<textarea id="lcd" rows="2"></textarea></label><div class="row2"><label>Campaign date<input id="lcdt" type="date"></label><label>Campaign time<input id="lctm" type="time"></label></div><label>Capacity<input id="lcc" type="number" min="1" value="25"></label><label>Safety instructions<textarea id="lci" rows="2"></textarea></label><button id="lcm">Start campaign</button></div>`:`<div class="c"><h2>Start a campaign</h2><p class="sub">Your group must be verified by an administrator first.</p></div>`;
