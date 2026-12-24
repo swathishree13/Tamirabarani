@@ -10,12 +10,12 @@ import { requireAuth, requireRole, HttpError } from "../middleware/auth";
 import { bbox, km } from "../lib/geo";
 import { audit } from "../lib/audit";
 import { notify, adminIds, notifyMany } from "../lib/notify";
-import { saveCloudinaryBuffer } from "../lib/upload";
+import { hasBlobStorage, readPrivateBlob, savePrivateBlob } from "../lib/upload";
 
 export const liveRouter = Router();
 // Private evidence storage: NOT under the public /uploads static mount. Files are streamed only through authorised routes.
 const EVIDENCE_DIR = path.resolve(BACKEND_ROOT, process.env.EVIDENCE_DIR ?? "private-evidence");
-if (!process.env.CLOUDINARY_URL && !process.env.VERCEL) {
+if (!hasBlobStorage() && !process.env.VERCEL) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 }
 export const MAX_ACCURACY_M = Number(process.env.LIVEPROOF_MAX_ACCURACY_M ?? 500);
@@ -58,23 +58,11 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
     const id = crypto.randomUUID(), ref = `LP-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
     const of = `${id}-original.jpg`, ef = `${id}-evidence.jpg`;
     let originalFile = of, evidenceFile = ef;
-    if (process.env.CLOUDINARY_URL) {
-      try {
-        originalFile = await saveCloudinaryBuffer(o.buffer, "jpg", "thamirabarani/liveproof/original");
-        evidenceFile = await saveCloudinaryBuffer(w.buffer, "jpg", "thamirabarani/liveproof/evidence");
-      } catch (error) {
-        console.error("LiveProof image hosting failed", error);
-        const reason = error instanceof Error ? error.message.toLowerCase() : "";
-        if (/invalid signature|signature.*invalid/.test(reason))
-          throw new HttpError(502, "Cloudinary rejected the upload signature. Check the API secret in Vercel CLOUDINARY_URL.");
-        if (/invalid api key|api key.*invalid|unauthorized|returned 401/.test(reason))
-          throw new HttpError(502, "Cloudinary rejected its credentials. Check the Production CLOUDINARY_URL in Vercel and redeploy.");
-        if (/returned 420|returned 429|rate limit|quota|credits/.test(reason))
-          throw new HttpError(502, "Cloudinary upload limit reached. Check the Cloudinary account and retry later.");
-        throw new HttpError(502, "Image hosting is unavailable. Please retry shortly.");
-      }
+    if (hasBlobStorage()) {
+      originalFile = await savePrivateBlob(o.buffer, `liveproof/${of}`, "image/jpeg");
+      evidenceFile = await savePrivateBlob(w.buffer, `liveproof/${ef}`, "image/jpeg");
     } else {
-      if (process.env.VERCEL) throw new HttpError(503, "CLOUDINARY_URL is required for LiveProof uploads on Vercel");
+      if (process.env.VERCEL) throw new HttpError(503, "Connect a private Vercel Blob store before uploading LiveProof images.");
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, ef), w.buffer);
     }
@@ -122,7 +110,10 @@ liveRouter.get("/:id/image/:kind", requireAuth, async (req, res, next) => {
     const file = req.params.kind === "original" ? e.originalFile : req.params.kind === "evidence" ? e.evidenceFile : null;
     if (!file) throw new HttpError(404, "Image not found");
     res.setHeader("Cache-Control", "private, max-age=300");
-    if (/^https?:\/\//i.test(file)) {
+    if (file.startsWith("vercel-blob:")) {
+      const blob = await readPrivateBlob(file);
+      res.type(blob.contentType).send(blob.buffer);
+    } else if (/^https?:\/\//i.test(file)) {
       const response = await fetch(file);
       if (!response.ok) throw new HttpError(502, "Evidence image unavailable");
       res.type("image/jpeg").send(Buffer.from(await response.arrayBuffer()));

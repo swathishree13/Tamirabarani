@@ -43,7 +43,7 @@ Build `npm run build -w backend`, then `npm run deploy -w backend` (applies migr
 ### Vercel
 1. Import the GitHub repository in Vercel.
 2. Add `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_SECURE=true`, `NODE_ENV=production`, `CLIENT_ORIGIN`, `ADMIN_ORIGIN`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`.
-3. Set `CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME` for persistent uploads.
+3. Connect a **private Vercel Blob** store from the project's **Storage** tab and connect it to this project. Vercel supplies the store connection to the function. The app uses private Blob storage for LiveProof, report, and campaign-completion images. For local Blob uploads, set `BLOB_READ_WRITE_TOKEN`; without it, local development writes to disk.
 4. Deploy. `npm run vercel-build` applies the production migration, seeds the configured admin account, generates Prisma Client, and builds the Express backend.
 5. Add the generated Vercel domain to `CLIENT_ORIGIN` and `ADMIN_ORIGIN` after the first deployment, then redeploy.
 **Backups:** nightly `pg_dump -Fc` to off-host storage, retain 30 days, restore-test monthly; also back up `UPLOAD_DIR`.
@@ -65,6 +65,6 @@ Build `npm run build -w backend`, then `npm run deploy -w backend` (applies migr
 - **Volunteer**: `#liveproof` (history, Pending/Verified/Rejected tabs, details) and `#lpnew` (Identify, Capture, Locate, Verify, Submit). Live camera only (no gallery), best-accuracy GPS lock at capture, red accuracy circle on a map, watermark overlay, confirmation step, duplicate protection via a per-capture key.
 - **Admin**: `#lpadmin` "LiveProof Verification": search, status/category/date/location filters, original + evidence images, map, report context, Under review / Verify / Reject with remarks. Decisions record admin identity and time in `LiveEvidence` and the audit log. The admin report list has an "Evidence" button per report.
 - **API** `/api/liveproof`: `POST /`, `GET /mine`, `GET /config`, `GET /:id`, `GET /:id/image/:original|evidence` (owner/admin only), `GET /admin`, `PATCH /:id/review`.
-- **Storage**: images go to `EVIDENCE_DIR` (default `backend/private-evidence`), outside the public `/uploads` mount, and are streamed only after an auth check. Server stamps `serverTimestamp`; the capture time, coordinates and watermark are client-supplied and are validated (range, accuracy limit `LIVEPROOF_MAX_ACCURACY_M`, capture age) but are evidence for review, not proof of presence.
+- **Storage**: uploaded images use private Vercel Blob storage on Vercel. Local development can use `BLOB_READ_WRITE_TOKEN` or local disk (`EVIDENCE_DIR` for LiveProof and `UPLOAD_DIR` for other images). Private evidence is served only after an authorization check. Server stamps `serverTimestamp`; the capture time, coordinates and watermark are client-supplied and are validated (range, accuracy limit `LIVEPROOF_MAX_ACCURACY_M`, capture age) but are evidence for review, not proof of presence.
 - **Map**: a user's own submitted reports and LiveProof locations are drawn as red circles (previously unverified reports were hidden from the reporter). After submitting a report the app opens the map on that location.
 - **Database**: new `LiveEvidence` model and `LiveStatus` enum (additive). Run `npx prisma migrate dev --name liveproof`.

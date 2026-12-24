@@ -6,7 +6,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireRole, HttpError } from "../middleware/auth";
-import { saveImage } from "../lib/upload";
+import { saveImage, readPrivateBlob } from "../lib/upload";
 import { notify, notifyMany, adminIds } from "../lib/notify";
 import { audit } from "../lib/audit";
 
@@ -260,7 +260,7 @@ campaignRouter.post("/:id/completion", evidence, async (req, res, next) => {
     const d = z.object({ description: z.string().min(10), actualDate: z.coerce.date(), durationHours: z.coerce.number().positive().max(24), wasteKg: z.coerce.number().nonnegative().optional() }).parse(req.body) as { description: string; actualDate: Date; durationHours: number; wasteKg?: number };
     const f = req.files as Record<string, Express.Multer.File[]>;
     if (!f?.before?.length || !f?.after?.length) throw new HttpError(400, "At least one before and one after photograph are required");
-    const before = await Promise.all(f.before.map(saveImage)), after = await Promise.all(f.after.map(saveImage));
+    const before = await Promise.all(f.before.map((file) => saveImage(file, `campaigns/${c.id}/before`))), after = await Promise.all(f.after.map((file) => saveImage(file, `campaigns/${c.id}/after`)));
     const approvedParticipants = await prisma.participant.findMany({
       where: { campaignId: c.id },
       include: { attendance: true },
@@ -288,5 +288,23 @@ campaignRouter.post("/:id/completion", evidence, async (req, res, next) => {
     }
     await audit(req.user!.id, "campaign.complete", "Campaign", c.id, { certificates: approvedParticipants.length });
     res.status(201).json({ completed: true, certificates: approvedParticipants.length });
+  } catch (e) { next(e); }
+});
+
+campaignRouter.get("/:id/completion/image/:kind/:index", async (req, res, next) => {
+  try {
+    await leaderOrAdmin(req.user!.id, req.user!.role, req.params.id);
+    const completion = await prisma.completionReport.findUnique({ where: { campaignId: req.params.id }, select: { beforePhotos: true, afterPhotos: true } });
+    if (!completion) throw new HttpError(404, "Completion report not found");
+    const photos = req.params.kind === "before" ? completion.beforePhotos : req.params.kind === "after" ? completion.afterPhotos : null;
+    const index = Number(req.params.index);
+    if (!photos || !Number.isInteger(index) || index < 0 || index >= photos.length) throw new HttpError(404, "Image not found");
+    const file = photos[index];
+    if (file.startsWith("vercel-blob:")) {
+      const blob = await readPrivateBlob(file);
+      res.setHeader("Cache-Control", "private, max-age=300");
+      return res.type(blob.contentType).send(blob.buffer);
+    }
+    res.redirect(file.startsWith("/") || /^https?:\/\//i.test(file) ? file : `/uploads/${encodeURIComponent(file)}`);
   } catch (e) { next(e); }
 });

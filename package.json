@@ -22,5 +22,8 @@
     "@prisma/engines@5.22.0": true,
     "esbuild@0.28.2": true,
     "prisma@5.22.0": true
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
   }
 }
