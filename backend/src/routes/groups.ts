@@ -23,7 +23,7 @@ const MAX_LED = Number(process.env.MAX_GROUPS_PER_LEADER ?? 3);
 
 groupRouter.post("/", async (req, res, next) => {
   try {
-    const d = form.parse(req.body), uid = req.user!.id;
+    const d = form.parse(req.body) as { name: string; type: typeof TYPES[number]; description?: string; logoUrl?: string; location?: string; contactEmail?: string; contactPhone?: string; privacy: "PUBLIC" | "PRIVATE" }, uid = req.user!.id;
     if ((await prisma.group.count({ where: { leaderId: uid } })) >= MAX_LED) throw new HttpError(403, `Leaders may run at most ${MAX_LED} groups`);
     const group = await prisma.$transaction(async (tx) => {
       const g = await tx.group.create({ data: { ...d, leader: { connect: { id: uid } }, members: { create: { userId: uid, role: "LEADER" } } } });

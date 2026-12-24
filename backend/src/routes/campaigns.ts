@@ -257,7 +257,7 @@ campaignRouter.post("/:id/completion", evidence, async (req, res, next) => {
   try {
     const c = await leaderOrAdmin(req.user!.id, req.user!.role, req.params.id);
     if (c.status !== "ONGOING") throw new HttpError(409, "Completion can be submitted only for an ongoing campaign");
-    const d = z.object({ description: z.string().min(10), actualDate: z.coerce.date(), durationHours: z.coerce.number().positive().max(24), wasteKg: z.coerce.number().nonnegative().optional() }).parse(req.body);
+    const d = z.object({ description: z.string().min(10), actualDate: z.coerce.date(), durationHours: z.coerce.number().positive().max(24), wasteKg: z.coerce.number().nonnegative().optional() }).parse(req.body) as { description: string; actualDate: Date; durationHours: number; wasteKg?: number };
     const f = req.files as Record<string, Express.Multer.File[]>;
     if (!f?.before?.length || !f?.after?.length) throw new HttpError(400, "At least one before and one after photograph are required");
     const before = await Promise.all(f.before.map(saveImage)), after = await Promise.all(f.after.map(saveImage));
@@ -266,7 +266,8 @@ campaignRouter.post("/:id/completion", evidence, async (req, res, next) => {
       include: { attendance: true },
     });
     await prisma.$transaction(async (tx) => {
-      await tx.completionReport.upsert({ where: { campaignId: c.id }, update: { ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id, adminNote: null }, create: { campaign: { connect: { id: c.id } }, submittedById: req.user!.id, ...d, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id } });
+      const completionData = { description: d.description, actualDate: d.actualDate, durationHours: d.durationHours, wasteKg: d.wasteKg };
+      await tx.completionReport.upsert({ where: { campaignId: c.id }, update: { ...completionData, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id, adminNote: null }, create: { campaign: { connect: { id: c.id } }, submittedById: req.user!.id, ...completionData, beforePhotos: before, afterPhotos: after, status: "VERIFIED", verifiedById: req.user!.id } });
       await tx.campaign.update({ where: { id: c.id }, data: { status: "COMPLETED", endsAt: d.actualDate } });
       await tx.pollutionReport.updateMany({ where: { campaignId: c.id }, data: { status: "CLEANING_COMPLETED" } });
       for (const participant of approvedParticipants) {
