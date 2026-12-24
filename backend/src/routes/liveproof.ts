@@ -59,8 +59,13 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
     const of = `${id}-original.jpg`, ef = `${id}-evidence.jpg`;
     let originalFile = of, evidenceFile = ef;
     if (process.env.CLOUDINARY_URL) {
-      originalFile = await saveCloudinaryBuffer(o.buffer, "jpg", "thamirabarani/liveproof/original");
-      evidenceFile = await saveCloudinaryBuffer(w.buffer, "jpg", "thamirabarani/liveproof/evidence");
+      try {
+        originalFile = await saveCloudinaryBuffer(o.buffer, "jpg", "thamirabarani/liveproof/original");
+        evidenceFile = await saveCloudinaryBuffer(w.buffer, "jpg", "thamirabarani/liveproof/evidence");
+      } catch (error) {
+        console.error("LiveProof image hosting failed", error);
+        throw new HttpError(502, "Image hosting is unavailable. Please retry shortly.");
+      }
     } else {
       if (process.env.VERCEL) throw new HttpError(503, "CLOUDINARY_URL is required for LiveProof uploads on Vercel");
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
@@ -69,7 +74,8 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
     const e = await prisma.liveEvidence.create({ data: { id, ref, volunteerId: req.user!.id, reportId: d.reportId, campaignId: d.campaignId, activityType: d.activityType, originalFile, evidenceFile,
       latitude: d.latitude, longitude: d.longitude, gpsAccuracy: d.accuracy, captureTimestamp: cap, description: d.description, clientKey: d.clientKey }, include: inc });
     await audit(req.user!.id, "liveproof.submit", "LiveEvidence", e.id, { ref, accuracy: d.accuracy });
-    await notifyMany(await adminIds(), "LiveProof submitted", `New field evidence ${ref} awaits review.`);
+    try { await notifyMany(await adminIds(), "LiveProof submitted", `New field evidence ${ref} awaits review.`); }
+    catch (error) { console.error("LiveProof admin notification failed", error); }
     res.status(201).json({ evidence: view(e) });
   } catch (e) { next(e); }
 });
