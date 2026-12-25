@@ -27,11 +27,11 @@ const body = z.object({
   latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180),
   accuracy: z.coerce.number().positive().max(100000), capturedAt: z.string().datetime(),
   activityType: z.enum(CATS), description: z.string().max(1000).optional(),
-  reportId: z.string().uuid().optional(), campaignId: z.string().uuid().optional(), clientKey: z.string().min(8).max(64),
+  reportId: z.string().uuid().optional(), clientKey: z.string().min(8).max(64),
 });
 const view = (e: any) => ({ id: e.id, ref: e.ref, activityType: e.activityType, latitude: e.latitude, longitude: e.longitude, gpsAccuracy: e.gpsAccuracy,
   captureTimestamp: e.captureTimestamp, serverTimestamp: e.serverTimestamp, description: e.description, status: e.status, adminRemarks: e.adminRemarks,
-  verifiedAt: e.verifiedAt, reportId: e.reportId, campaignId: e.campaignId, volunteer: e.volunteer ? { id: e.volunteer.id, name: e.volunteer.profile?.fullName ?? e.volunteer.email } : undefined,
+  verifiedAt: e.verifiedAt, reportId: e.reportId, volunteer: e.volunteer ? { id: e.volunteer.id, name: e.volunteer.profile?.fullName ?? e.volunteer.email } : undefined,
   verifiedBy: e.verifiedBy ? (e.verifiedBy.profile?.fullName ?? e.verifiedBy.email) : null, report: e.report ? { id: e.report.id, status: e.report.status, category: e.report.category, address: e.report.address, description: e.report.description } : null });
 const inc = { volunteer: { include: { profile: true } }, verifiedBy: { include: { profile: true } }, report: true };
 
@@ -54,7 +54,6 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
       const r = await prisma.pollutionReport.findUnique({ where: { id: d.reportId } });
       if (!r || (r.reporterId !== req.user!.id && req.user!.role !== "ADMINISTRATOR")) throw new HttpError(404, "Report not found");
     }
-    if (d.campaignId && !(await prisma.campaign.findUnique({ where: { id: d.campaignId }, select: { id: true } }))) throw new HttpError(404, "Campaign not found");
     const id = crypto.randomUUID(), ref = `LP-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
     const of = `${id}-original.jpg`, ef = `${id}-evidence.jpg`;
     let originalFile = of, evidenceFile = ef;
@@ -66,7 +65,7 @@ liveRouter.post("/", requireAuth, up.fields([{ name: "original", maxCount: 1 }, 
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, of), o.buffer);
       await fs.promises.writeFile(path.join(EVIDENCE_DIR, ef), w.buffer);
     }
-    const e = await prisma.liveEvidence.create({ data: { id, ref, volunteerId: req.user!.id, reportId: d.reportId, campaignId: d.campaignId, activityType: d.activityType, originalFile, evidenceFile,
+    const e = await prisma.liveEvidence.create({ data: { id, ref, volunteerId: req.user!.id, reportId: d.reportId, activityType: d.activityType, originalFile, evidenceFile,
       latitude: d.latitude, longitude: d.longitude, gpsAccuracy: d.accuracy, captureTimestamp: cap, description: d.description, clientKey: d.clientKey }, include: inc });
     await audit(req.user!.id, "liveproof.submit", "LiveEvidence", e.id, { ref, accuracy: d.accuracy });
     try { await notifyMany(await adminIds(), "LiveProof submitted", `New field evidence ${ref} awaits review.`); }
@@ -79,8 +78,8 @@ liveRouter.get("/mine", requireAuth, async (req, res, next) => {
   try { res.json({ items: (await prisma.liveEvidence.findMany({ where: { volunteerId: req.user!.id }, include: inc, orderBy: { serverTimestamp: "desc" }, take: 500 })).map(view) }); } catch (e) { next(e); }
 });
 
-// Map feed for administrators and group leaders: expose locations and review status only.
-liveRouter.get("/map", requireAuth, requireRole("ADMINISTRATOR", "GROUP_LEADER"), async (_req, res, next) => {
+// Map feed for administrators: expose verified locations and review status only.
+liveRouter.get("/map", requireAuth, requireRole("ADMINISTRATOR"), async (_req, res, next) => {
   try {
     const items = await prisma.liveEvidence.findMany({ where: { status: "VERIFIED" }, select: { id: true, ref: true, activityType: true, latitude: true, longitude: true, gpsAccuracy: true, status: true, serverTimestamp: true }, orderBy: { serverTimestamp: "desc" }, take: 1000 });
     res.json({ items });

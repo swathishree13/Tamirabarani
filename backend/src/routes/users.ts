@@ -11,14 +11,14 @@ userRouter.use(requireAuth);
 userRouter.get("/me/stats", async (req, res, next) => {
   try {
     const id = req.user!.id;
-    const [reports, groups, campaigns, certificates, hours] = await Promise.all([
+    const [reports, liveEvidence, verifiedEvidence, pendingEvidence, unreadNotifications] = await Promise.all([
       prisma.pollutionReport.count({ where: { reporterId: id } }),
-      prisma.groupMember.count({ where: { userId: id } }),
-      prisma.participant.count({ where: { userId: id, attendance: { isNot: null } } }),
-      prisma.certificate.count({ where: { userId: id } }),
-      prisma.attendance.aggregate({ _sum: { hours: true }, where: { participant: { userId: id } } }),
+      prisma.liveEvidence.count({ where: { volunteerId: id } }),
+      prisma.liveEvidence.count({ where: { volunteerId: id, status: "VERIFIED" } }),
+      prisma.liveEvidence.count({ where: { volunteerId: id, status: { in: ["SUBMITTED", "UNDER_REVIEW"] } } }),
+      prisma.notification.count({ where: { userId: id, readAt: null } }),
     ]);
-    res.json({ reports, groups, campaigns, certificates, volunteerHours: hours._sum.hours ?? 0 });
+    res.json({ reports, liveEvidence, verifiedEvidence, pendingEvidence, unreadNotifications });
   } catch (e) { next(e); }
 });
 
@@ -42,9 +42,9 @@ userRouter.post("/me/notifications/:id/read", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-userRouter.get("/me/preferences", async (req, res, next) => { try { const u = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { notifPrefs: true } }); res.json({ prefs: u.notifPrefs ?? { inApp: true, reminders: true, push: false } }); } catch (e) { next(e); } });
+userRouter.get("/me/preferences", async (req, res, next) => { try { const u = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { notifPrefs: true } }); res.json({ prefs: u.notifPrefs ?? { inApp: true, push: false } }); } catch (e) { next(e); } });
 userRouter.put("/me/preferences", async (req, res, next) => {
-  try { const prefs = z.object({ inApp: z.boolean(), reminders: z.boolean(), push: z.boolean() }).parse(req.body); await prisma.user.update({ where: { id: req.user!.id }, data: { notifPrefs: prefs } }); res.json({ prefs }); } catch (e) { next(e); }
+  try { const prefs = z.object({ inApp: z.boolean(), push: z.boolean().default(false) }).parse(req.body); await prisma.user.update({ where: { id: req.user!.id }, data: { notifPrefs: prefs } }); res.json({ prefs }); } catch (e) { next(e); }
 });
 userRouter.post("/me/device-token", async (req, res, next) => {
   try { const { token } = z.object({ token: z.string().min(10) }).parse(req.body); await prisma.deviceToken.upsert({ where: { token }, update: { userId: req.user!.id }, create: { token, userId: req.user!.id } }); res.json({ ok: true }); } catch (e) { next(e); }
@@ -53,8 +53,13 @@ export const adminRouter = Router();
 adminRouter.use(requireAuth, requireRole("ADMINISTRATOR"));
 adminRouter.get("/overview", async (_req, res, next) => {
   try {
-    const [users, groups, reports, campaigns, certificates] = await Promise.all([
-      prisma.user.count(), prisma.group.count(), prisma.pollutionReport.count(), prisma.campaign.count(), prisma.certificate.count() ]);
-    res.json({ users, groups, reports, campaigns, certificates });
+    const [users, reports, liveEvidence, pendingEvidence, verifiedEvidence] = await Promise.all([
+      prisma.user.count(),
+      prisma.pollutionReport.count(),
+      prisma.liveEvidence.count(),
+      prisma.liveEvidence.count({ where: { status: { in: ["SUBMITTED", "UNDER_REVIEW"] } } }),
+      prisma.liveEvidence.count({ where: { status: "VERIFIED" } }),
+    ]);
+    res.json({ users, reports, liveEvidence, pendingEvidence, verifiedEvidence });
   } catch (e) { next(e); }
 });

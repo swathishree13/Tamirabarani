@@ -1,88 +1,597 @@
-/* Map hardening: OSM rejects tile requests without a Referer; also report when tiles/Leaflet fail to load. */
-if(typeof L==="undefined"){addEventListener("DOMContentLoaded",()=>setTimeout(()=>toast("Map library could not load. Check your internet connection and reload."),500))}
-else{const _tl=L.tileLayer;let bad=0;L.tileLayer=function(u,o={}){const t=_tl.call(L,u,{referrerPolicy:"strict-origin-when-cross-origin",crossOrigin:true,...o});t.on("tileerror",()=>{if(++bad===4)toast("Map tiles are not loading. Check internet and reload (Ctrl+F5).")});return t};}
-let U=null;let renderGeneration=0;let postAuthRoute=null;const $=s=>document.querySelector(s),M=$("#m");
-const toast=t=>{const e=$("#msg");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",3500)};
-async function api(p,o={}){const f=o.body instanceof FormData;const r=await fetch("/api"+p,{method:o.method||(o.body?"POST":"GET"),credentials:"include",headers:o.body&&!f?{"Content-Type":"application/json"}:{},body:o.body?(f?o.body:JSON.stringify(o.body)):undefined});
- if(r.status===204)return{};const j=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&U&&!p.startsWith("/auth/")){U=null;go("login");render();j.error="Session expired. Please log in again."}const e=new Error(j.error||"Request failed");e.data=j;throw e}return j}
-const run=async fn=>{try{await fn()}catch(e){toast(e.message+(e.data?.fields?": "+Object.values(e.data.fields).flat().join(", "):""))}};
-const H=(h,ev={})=>{const d=document.createElement("div");d.innerHTML=h;const e=d.firstElementChild;for(const[k,fn]of Object.entries(ev))e.querySelectorAll(k).forEach(x=>x.onclick=()=>run(()=>fn(x)));return e};
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const val=(e,id)=>e.querySelector("#"+id).value;const dl=(path)=>location.href="/api"+path;
-const CATS={PLASTIC:"Plastic",FOOD:"Food",TEXTILE:"Textile",RELIGIOUS:"Religious",MEDICAL:"Medical",HAZARDOUS:"Hazardous",MIXED:"Mixed",OTHER:"Other"};
-const IC={home:"",lpnew:"",campaigns:"",groups:"",map:"",liveproof:"",notes:"",certs:"",admin:"",lpadmin:"",login:"",register:"",logout:""};const routes={};const go=r=>location.hash=r;
-function nav(){const u=U?(U.role==="ADMINISTRATOR"?[["home","Home"]]:U.role==="GROUP_LEADER"?[["home","Home"],["lpnew","Live report"],["campaigns","Campaigns"],["groups","Groups"],["map","Map"]]:[["home","Home"],["lpnew","Live report"],["groups","Groups"],["map","Map"]]):[["login","Login"],["register","Register"]];
- const cur=location.hash.slice(1)||"home";$("#nav").innerHTML=u.map(([k,l])=>`<a href="#${k}" class="${cur===k?"on":""}"><span>${l}</span></a>`).join("")+(U?`<a id="lo"><span>Logout</span></a>`:"");
- if(U)$("#lo").onclick=()=>run(async()=>{await api("/auth/logout",{method:"POST",body:{}});U=null;go("login");render()})}
-async function render(){const generation=++renderGeneration;nav();M.replaceChildren();const r=location.hash.slice(1)||(U?"home":"login"),route=r.split("/")[0];M.className=["login","register","forgot"].includes(route)?"narrow":"";window.scrollTo(0,0);if(!U&&!["login","register"].includes(route)){postAuthRoute=r;return go("login")}
- const f=routes[route];if(f)await run(async()=>{const el=await f();if(generation!==renderGeneration||r!==(location.hash.slice(1)||(U?"home":"login")))return;if(U&&r!=="home"&&!["login","register","forgot"].includes(r))M.append(H(`<a class="b a sm backhome" href="#home">← Home</a>`));M.append(el)})}
-addEventListener("hashchange",render);
-const form=(title,fields,btn,fn,extra="")=>H(`<div class="c"><h2>${title}</h2>${fields.map(([id,l,t="text",x=""])=>t==="select"?`<label>${l}<select id="${id}">${x}</select></label>`:t==="area"?`<label>${l}<textarea id="${id}" rows="3"></textarea></label>`:`<label>${l}<input id="${id}" type="${t}" ${x}></label>`).join("")}<button id="go">${btn}</button> ${extra}</div>`,{"#go":async(b)=>fn(b.closest(".c"))});
-routes.login=()=>form("Login",[["email","Email","email"],["pw","Password","password"]],"Login",async e=>{U=(await api("/auth/login",{body:{email:val(e,"email"),password:val(e,"pw")}})).user;go(postAuthRoute||"home");postAuthRoute=null;render()},`<a href="#register">Create account</a> · <a href="#forgot">Forgot password</a>`);
-routes.register=()=>form("Create account",[["name","Full name"],["email","Email","email"],["mobile","Mobile"],["district","District"],["org","Organization (optional)"],["pw","Password (10+ chars, letters and a number)","password"]],"Register",async e=>{U=(await api("/auth/register",{body:{fullName:val(e,"name"),email:val(e,"email"),mobile:val(e,"mobile")||undefined,district:val(e,"district")||undefined,organization:val(e,"org")||undefined,password:val(e,"pw")}})).user;go(postAuthRoute||"home");postAuthRoute=null;render()});
-routes.forgot=()=>form("Reset password",[["email","Email","email"]],"Send reset link",async e=>{await api("/auth/forgot-password",{body:{email:val(e,"email")}});toast("If the account exists, a reset link was sent.")});
-routes.home=async()=>{const adm=U.role==="ADMINISTRATOR";
- const name=esc(U.profile?.fullName||"User");
- let actions;
- if(adm){
-  actions=[["lpadmin","Review reports","Check live evidence"],["map","Verified reports map","View all verified locations"],["admin","Verify groups","Manage organizations"],["campaigns","Campaigns","Review and monitor"],["notes","Notifications","Send updates"]];
- }else{
-   actions=[["lpnew","Submit live report","Camera + live GPS"],["groups","Groups","Join or create"],["liveproof","My evidence","View submitted reports"],["map","Pollution map","See verified locations"],["notes","Notifications","Read updates"]];
-   if(U.role==="GROUP_LEADER")actions.splice(1,0,["campaigns","Campaigns","Manage clean-up campaigns"]);
-   if(["VOLUNTEER","GROUP_LEADER"].includes(U.role))actions.push(["certs","Certificates","View certificates"]);
- }
- const e=H(`<div class="home-shell">
-  <section class="welcome-card"><div><small>Welcome back</small><h1>${name}</h1></div><span class="role-pill">${U.role.replace("_"," ")}</span></section>
-  ${adm?"":`<a class="hero-action" href="#lpnew"><span class="hero-icon">📷</span><span><b>Submit a live report</b><small>Capture photo and GPS location now</small></span><span class="hero-arrow">→</span></a>`}
-  <h3 class="section-title">${adm?"Administration":"Quick actions"}</h3>
-  <div class="quick-actions">${actions.map(([k,t,d])=>`<a class="quick-action" href="#${k}"><b>${t}</b><small>${d}</small><span>→</span></a>`).join("")}</div>
- </div>`);
- return e};
-routes.report=()=>{go("lpnew");return H(`<div class="c"><h2>Opening Live report…</h2></div>`);};
-routes.mine=async()=>{go("lpnew");return H(`<div class="c"><h2>Opening Live report…</h2></div>`)};
-routes.map=async()=>{const canViewAll=["ADMINISTRATOR","GROUP_LEADER"].includes(U.role),[{items},ev]=await Promise.all([api("/reports"),api(canViewAll?"/liveproof/map":"/liveproof/mine").catch(()=>({items:[]}))]);
- const e=H(`<div class="c"><h2>Pollution map</h2><p class="sub"><span class="dot red" style="margin-left:0"></span>${canViewAll?"All verified reported locations":"Your verified reported locations"}</p><div id="map" style="height:480px"></div></div>`);
- setTimeout(()=>{const map=L.map("map").setView([8.7,77.7],9);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap",maxZoom:19}).addTo(map);const pts=[];
-  items.filter(r=>["VERIFIED","PRIORITIZED","CAMPAIGN_ASSIGNED","CLEANING_IN_PROGRESS","CLEANING_COMPLETED"].includes(r.status)&&(canViewAll||r.mine)).forEach(r=>{const c="#dc2626";L.circleMarker([r.lat,r.lng],{radius:10,color:c,weight:3,fillColor:c,fillOpacity:.55}).addTo(map).bindPopup(`<b>Verified report</b><br>${CATS[r.category]}<br>${r.status.replace(/_/g," ")}`);pts.push([r.lat,r.lng])});
-  ev.items.filter(x=>x.status==="VERIFIED").forEach(x=>{L.circle([x.latitude,x.longitude],{radius:Math.max(x.gpsAccuracy,8),color:"#dc2626",weight:2,fillColor:"#dc2626",fillOpacity:.15}).addTo(map).bindPopup(`<b>Verified live report ${esc(x.ref)}</b><br>±${Math.round(x.gpsAccuracy)} m · ${LPS[x.status][0]}`);pts.push([x.latitude,x.longitude])});
-  if(FOCUS){const f=FOCUS;FOCUS=null;L.circle([f.lat,f.lng],{radius:Math.max(f.acc||0,15),color:"#dc2626",weight:3,fillColor:"#dc2626",fillOpacity:.25}).addTo(map);L.circleMarker([f.lat,f.lng],{radius:8,color:"#fff",weight:2,fillColor:"#dc2626",fillOpacity:1}).addTo(map).bindPopup("<b>Submitted location</b><br>"+f.lat.toFixed(5)+", "+f.lng.toFixed(5)).openPopup();map.setView([f.lat,f.lng],17)}
-  else if(pts.length)map.fitBounds(pts,{maxZoom:16,padding:[30,30]});setTimeout(()=>map.invalidateSize(),200)});return e};
-routes.groups=async()=>{const[a,b]=await Promise.all([api("/groups"),api("/groups/mine")]);const T=["NCC","NSS","SCHOOL","COLLEGE","NGO","YOUTH_CLUB","ENVIRONMENTAL_ORG","INDEPENDENT","OTHER"];
- const w=H(`<div><div class="c"><h2>My groups</h2>${b.items.map(m=>`<div class="r"><span>${esc(m.group.name)} <span class="t">${m.role}</span></span>${m.role==="LEADER"?`<button data-g="${m.groupId}" class="lead">Manage</button>`:""}</div>`).join("")||"<small>You have not joined a group.</small>"}</div><div class="c"><h2>Directory</h2><input id="q" placeholder="Search"><div id="l">${a.items.map(g=>`<div class="r"><span><b>${esc(g.name)}</b> <span class="t">${g.type}</span><br><small>${esc(g.location)} · ${g._count.members} members · ${esc(g.leader.profile?.fullName)}</small></span><button data-j="${g.id}" class="a jn">Request to join</button></div>`).join("")}</div></div><div id="slot"></div></div>`,{".jn":async x=>{await api(`/groups/${x.dataset.j}/requests`,{body:{}});toast("Request sent")},".lead":x=>leader(x.dataset.g,w.querySelector("#slot"))});
- w.querySelector("#q").oninput=e=>run(async()=>{const r=await api("/groups?q="+encodeURIComponent(e.target.value));w.querySelector("#l").innerHTML=r.items.map(g=>`<div class="r"><span><b>${esc(g.name)}</b> <span class="t">${g.type}</span></span><button class="a" data-j="${g.id}">Request to join</button></div>`).join("");w.querySelectorAll("[data-j]").forEach(x=>x.onclick=()=>run(async()=>{await api(`/groups/${x.dataset.j}/requests`,{body:{}});toast("Request sent")}))});
- w.append(form("Create a group",[["n","Group name"],["t","Type","select",T.map(t=>`<option>${t}</option>`).join("")],["loc","Location"],["d","Description","area"],["ce","Contact email","email"]],"Create group",async e=>{await api("/groups",{body:{name:val(e,"n"),type:val(e,"t"),location:val(e,"loc")||undefined,description:val(e,"d")||undefined,contactEmail:val(e,"ce")||undefined}});toast("Group created. You are the leader.");U=(await api("/auth/me")).user;render()}));return w};
-async function leader(gid,slot){const[d,rq,iv]=await Promise.all([api(`/groups/${gid}/dashboard`),api(`/groups/${gid}/requests`),api(`/groups/${gid}/invitations`)]);
- slot.replaceChildren(H(`<div class="c"><h2>Leader dashboard</h2><div class="g">${Object.entries(d).map(([k,v])=>`<div class="c"><b>${v}</b>${k}</div>`).join("")}</div><h3>Pending requests</h3>${rq.items.map(r=>`<div class="r"><span>${esc(r.user.profile?.fullName)}</span><span><button data-r="${r.id}" data-a="1" class="dc">Accept</button> <button class="a dc" data-r="${r.id}" data-a="0">Reject</button></span></div>`).join("")||"<small>None.</small>"}<h3>Invitations</h3><button id="ni">New invite link</button>${iv.items.map(i=>`<div class="r"><small>${i.revokedAt?"revoked":"expires "+new Date(i.expiresAt).toLocaleDateString()} · used ${i.uses}</small>${i.revokedAt?"":`<button class="a rv" data-i="${i.id}">Revoke</button>`}</div>`).join("")}<div id="il"></div></div>`,
- {".dc":async x=>{await api(`/groups/${gid}/requests/${x.dataset.r}/decision`,{body:{approve:x.dataset.a==="1"}});leader(gid,slot)},".rv":async x=>{await api(`/groups/${gid}/invitations/${x.dataset.i}`,{method:"DELETE"});leader(gid,slot)},
- "#ni":async()=>{const r=await api(`/groups/${gid}/invitations`,{body:{days:7}});slot.querySelector("#il").innerHTML=`<p><input readonly value="${r.url}"> <a class="b" target="_blank" href="${r.whatsapp}">Share on WhatsApp</a></p>`;navigator.clipboard?.writeText(r.url)}}))}
-routes.join=async()=>{const token=location.hash.slice(1).split("/")[1];if(!token)throw new Error("This invitation link is missing its token");const{group}=await api(`/invitations/${encodeURIComponent(token)}`);return H(`<div class="c"><h2>Join ${esc(group.name)}</h2><p>${esc(group.type)}${group.location?` · ${esc(group.location)}`:""}</p><p>${esc(group.description||"Request to join this group using the invitation link.")}</p><button id="joinRequest">Request to join</button></div>`,{"#joinRequest":async()=>{await api(`/invitations/${encodeURIComponent(token)}/request`,{body:{}});toast("Request sent to the group leader");go("groups")}})};
-routes.campaigns=async()=>{if(U.role==="ADMINISTRATOR")return routes.adminCampaigns();if(U.role!=="GROUP_LEADER")throw new Error("Campaign access is available after your group is verified and approved");const[l,mine,groups,managed]=await Promise.all([api("/campaigns?view=upcoming"),api("/campaigns/participations/mine"),api("/groups/mine"),api("/campaigns/mine")]);const leaderGroups=groups.items.map(m=>m.group).filter(g=>g.verified&&!g.suspended);let create="",completion="";
- if(U.role==="GROUP_LEADER"){
-  const reports=(await api("/reports?status=VERIFIED")).items.filter(r=>r.status==="VERIFIED"||r.status==="PRIORITIZED");
-  create=leaderGroups.length?`<div class="c"><h2>Start a campaign</h2><label>Verified group<select id="lcg">${leaderGroups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></label><label>Verified report<select id="lcr">${reports.map(r=>`<option value="${r.id}">${esc(CATS[r.category])} · ${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</option>`).join("")}</select></label><label>Exact location<input id="lca" maxlength="300" placeholder="Enter street, landmark, village or full address"></label><label>Campaign title<input id="lct" maxlength="100"></label><label>Description<textarea id="lcd" rows="2"></textarea></label><div class="row2"><label>Campaign date<input id="lcdt" type="date"></label><label>Campaign time<input id="lctm" type="time"></label></div><label>Capacity<input id="lcc" type="number" min="1" value="25"></label><label>Safety instructions<textarea id="lci" rows="2"></textarea></label><button id="lcm">Start campaign</button></div>`:`<div class="c"><h2>Start a campaign</h2><p class="sub">Your group must be verified by an administrator first.</p></div>`;
-  const ongoing=managed.items.filter(c=>c.status==="ONGOING");
-  completion=ongoing.length?`<div class="c"><h2>Approve campaign completion</h2><p class="sub">Certificates go to participants with verified check-in and check-out records.</p>${ongoing.map(c=>`<div class="r" style="align-items:flex-start"><div><b>${esc(c.title)}</b><br><small>${new Date(c.startsAt).toLocaleString()}</small></div><div style="width:100%;margin-top:8px"><label>Description<textarea class="cod" data-c="${c.id}" rows="2" maxlength="1000"></textarea></label><label>Duration (hours)<input class="cdu" data-c="${c.id}" type="number" min="0.5" max="24" step="0.5" value="2"></label><label>Waste collected (kg)<input class="cwk" data-c="${c.id}" type="number" min="0" step="0.1" value="0"></label><label>Before photos<input class="cbf" data-c="${c.id}" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><label>After photos<input class="caf" data-c="${c.id}" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><button class="complete" data-c="${c.id}">Approve all & issue certificates</button></div></div>`).join("")}</div>`:"";
- }
- const w=H(`<div>${create}${completion}<div class="c"><h2>Campaigns</h2>${l.items.map(c=>`<div class="r"><span><b>${esc(c.title)}</b> <span class="t">${c.status}</span> <span class="t">${c.priority}</span><br><small>${new Date(c.startsAt).toLocaleString()} · ${esc(c.group||"Awaiting group")} · ${c.slotsLeft} slots</small></span>${c.status==="RESERVED"||c.status==="PUBLISHED"?`<button class="jc" data-c="${c.id}">Join campaign</button>`:""}</div>`).join("")||"<small>No upcoming campaigns.</small>"}</div>
- <div class="c"><h2>My participation</h2>${mine.items.map(r=>{const t=mine.tickets.find(x=>x.campaignId===r.campaignId);return`<div class="r"><span>${esc(r.campaign.title)} <span class="t">${r.status}</span></span><span>${t?`<button class="a qr" data-q="${t.qrToken}">Show my QR</button> `:""}${["PENDING","ACCEPTED","WAITLISTED"].includes(r.status)?`<button class="a cx" data-c="${r.campaignId}">Cancel</button>`:""}</span></div>`}).join("")||"<small>None.</small>"}<div id="q"></div></div></div>`,
- {".jc":async x=>{const r=await api(`/campaigns/${x.dataset.c}/join`,{body:{}});U=(await api("/auth/me")).user;toast("Request "+r.status.toLowerCase()+". You are now a volunteer.");render()},".cx":async x=>{await api(`/campaigns/${x.dataset.c}/join`,{method:"DELETE"});render()},".qr":x=>{$("#q").innerHTML="";new QRCode($("#q"),{text:x.dataset.q,width:200,height:200})},"#lcm":async()=>{const reportId=val(w,"lcr"),exactLocation=val(w,"lca"),title=val(w,"lct"),description=val(w,"lcd"),campaignDate=val(w,"lcdt"),campaignTime=val(w,"lctm"),capacity=Number(val(w,"lcc")),safetyInstructions=val(w,"lci");if(!reportId||exactLocation.length<3||title.length<5||!campaignDate||!campaignTime||safetyInstructions.length<5)throw new Error("Complete all campaign fields");const startsAt=new Date(`${campaignDate}T${campaignTime}:00`);if(Number.isNaN(startsAt.getTime()))throw new Error("Invalid campaign date or time");if(startsAt<=new Date())throw new Error("Campaign date and time must be in the future");await api("/campaigns",{body:{groupId:val(w,"lcg"),title,description:description||undefined,exactLocation,reportIds:[reportId],startsAt:startsAt.toISOString(),endsAt:startsAt.toISOString(),capacity,safetyInstructions,allowWeekday:true}});toast("Campaign started");render()},".complete":async x=>{const id=x.dataset.c,d=w.querySelector('.cod[data-c="'+id+'"]').value,h=Number(w.querySelector('.cdu[data-c="'+id+'"]').value),kg=Number(w.querySelector('.cwk[data-c="'+id+'"]').value),before=[...w.querySelector('.cbf[data-c="'+id+'"]').files],after=[...w.querySelector('.caf[data-c="'+id+'"]').files];if(d.length<10)throw new Error("Add a completion description");if(!before.length||!after.length)throw new Error("Add before and after photos");const fd=new FormData();fd.append("description",d);fd.append("actualDate",new Date().toISOString());fd.append("durationHours",String(h));fd.append("wasteKg",String(kg));before.forEach(f=>fd.append("before",f,f.name));after.forEach(f=>fd.append("after",f,f.name));const r=await api(`/campaigns/${id}/completion`,{body:fd});toast(r.certificates+" certificates issued");render()}});
- return w};
-routes.certs=async()=>{
- const{items}=await api("/certificates/mine");
- const w=H(`<div><div class="c"><h2>My certificates</h2>${items.map(c=>`<div class="r"><span>${esc(c.campaign.title)} <small>${c.serial} · ${c.hours} h</small> <span class="t">${c.status}</span></span>${c.status==="ISSUED"?`<span><button class="dw" data-i="${c.id}">Download PDF</button> <a href="/verify.html?s=${c.serial}" target="_blank">Verify</a></span>`:""}</div>`).join("")||"<small>No certificates yet.</small>"}</div></div>`,{
-  ".dw":x=>dl(`/certificates/${x.dataset.i}/pdf`)});
- return w};
-routes.notes=async()=>{if(U.role==="ADMINISTRATOR"){const w=H(`<div><div class="c"><h2>Send notification</h2><label>Audience<select id="aud"><option value="">Everyone</option><option value="PUBLIC_USER">Public users</option><option value="VOLUNTEER">Volunteers</option><option value="GROUP_LEADER">Group leaders</option><option value="ADMINISTRATOR">Administrators</option></select></label><label>Title<input id="nt"></label><label>Message<textarea id="nb" rows="4"></textarea></label><button id="send">Send notification</button></div></div>`,{"#send":async()=>{const title=val(w,"nt"),body=val(w,"nb"),role=val(w,"aud")||undefined;if(title.length<3||body.length<3)throw new Error("Title and message must be at least 3 characters");const r=await api("/admin/broadcast",{body:{title,body,role}});toast(`Notification sent to ${r.sent} users`)}});return w}
- const[{items},{prefs}]=await Promise.all([api("/users/me/notifications"),api("/users/me/preferences")]);return H(`<div><div class="c"><h2>Notifications</h2>${items.map(n=>`<div class="r"><span><b>${esc(n.title)}</b><br><small>${esc(n.body)}</small></span>${n.readAt?"":`<button class="a rd" data-i="${n.id}">Mark read</button>`}</div>`).join("")||"<small>Nothing yet.</small>"}</div><div class="c"><h3>Preferences</h3>${[["inApp","In-app"],["reminders","Campaign reminders"]].map(([k,l])=>`<label><input type="checkbox" id="${k}" ${prefs[k]!==false?"checked":""} style="width:auto"> ${l}</label><br>`).join("")}<button id="sp">Save</button></div></div>`,
- {".rd":async x=>{await api(`/users/me/notifications/${x.dataset.i}/read`,{body:{}});render()},"#sp":async()=>{await api("/users/me/preferences",{method:"PUT",body:{inApp:$("#inApp").checked,reminders:$("#reminders").checked,push:false}});toast("Saved")}})};
-routes.admin=async()=>{if(U.role!=="ADMINISTRATOR")throw new Error("Administrators only");
- const{items}=await api("/admin/groups"),pending=items.filter(g=>!g.verified);
- return H(`<div><div class="c"><h2>Verify groups</h2>${pending.map(g=>`<div class="r"><span><b>${esc(g.name)}</b><br><small>${esc(g.location||"No location")} · Leader: ${esc(g.leader.profile?.fullName||g.leader.email)}</small></span><button class="gv" data-i="${g.id}">Verify group</button></div>`).join("")||"<small>All groups are verified.</small>"}</div></div>`,{".gv":async x=>{await api(`/admin/groups/${x.dataset.i}/verify`,{body:{}});toast("Group verified");render()}})};
-routes.adminCampaigns=async()=>{if(U.role!=="ADMINISTRATOR")throw new Error("Administrators only");
- const load=async p=>{try{return await api(p)}catch(e){return{items:[],error:e.message}}};
- const[rs,cs]=await Promise.all([load("/campaigns/reservations/pending"),load("/campaigns?view=upcoming")]);
- const campaigns=cs.items||[];
- return H(`<div><div class="c"><h2>Campaign management</h2>${cs.error?`<p class="err">Campaigns could not be loaded: ${esc(cs.error)}</p>`:campaigns.map(c=>`<div class="r"><span><b>${esc(c.title)}</b> <span class="t">${c.status}</span><br><small>${new Date(c.startsAt).toLocaleString()} · ${esc(c.group||"No group assigned")}</small></span><button class="a cm" data-c="${c.id}" data-s="${c.status==="SUSPENDED"?"resume":"suspend"}">${c.status==="SUSPENDED"?"Resume":"Suspend"}</button></div>`).join("")||"<small>No campaigns.</small>"}</div>
- <div class="c"><h2>Campaign reservations</h2>${rs.error?`<p class="err">Reservations could not be loaded: ${esc(rs.error)}</p>`:(rs.items||[]).map(r=>`<div class="r"><span><b>${esc(r.group.name)}</b> → ${esc(r.campaign.title)}</span><span><button class="rv" data-i="${r.id}" data-d="APPROVE">Approve</button> <button class="a rv" data-i="${r.id}" data-d="RESCHEDULE">Reschedule</button> <button class="a rv" data-i="${r.id}" data-d="REJECT">Reject</button></span></div>`).join("")||"<small>None.</small>"}</div></div>`,
- {".rv":async x=>{const note=x.dataset.d==="APPROVE"?undefined:prompt("Reason / note");await api(`/campaigns/reservations/${x.dataset.i}/decision`,{body:{decision:x.dataset.d,note}});render()},
-  ".cm":async x=>{const suspend=x.dataset.s==="suspend";const reason=suspend?prompt("Reason for suspension"):"Campaign resumed";if(suspend&&!reason)return;await api(`/admin/campaigns/${x.dataset.c}/suspend`,{body:{suspend,reason}});render()}})};addEventListener("load",async()=>{try{U=(await api("/auth/me")).user}catch{}render()});
+/* Thamirabarani Guardian — Clean Core Client (Report, My Evidence, Map, Notifications) */
+if (typeof L === "undefined") {
+  addEventListener("DOMContentLoaded", () => setTimeout(() => toast("Map library could not load. Check your internet connection and reload."), 500));
+} else {
+  const _tl = L.tileLayer;
+  let bad = 0;
+  L.tileLayer = function (u, o = {}) {
+    const t = _tl.call(L, u, { referrerPolicy: "strict-origin-when-cross-origin", crossOrigin: true, ...o });
+    t.on("tileerror", () => { if (++bad === 4) toast("Map tiles are not loading. Check your internet connection and reload."); });
+    return t;
+  };
+}
+
+let U = null;
+let renderGeneration = 0;
+let postAuthRoute = null;
+let UNREAD_COUNT = 0;
+
+const $ = (s) => document.querySelector(s);
+const M = $("#m");
+
+const ICONS = {
+  home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>`,
+  camera: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
+  evidence: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+  map: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
+  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+  arrow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
+  back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
+  flip: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`,
+  refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+  x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  send: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
+  inbox: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+};
+
+let toastTimer;
+const toast = (t) => {
+  const e = $("#msg");
+  e.textContent = t;
+  e.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { e.style.display = "none"; }, 3600);
+};
+
+async function api(p, o = {}) {
+  const f = o.body instanceof FormData;
+  const r = await fetch("/api" + p, {
+    method: o.method || (o.body ? "POST" : "GET"),
+    credentials: "include",
+    headers: o.body && !f ? { "Content-Type": "application/json" } : {},
+    body: o.body ? (f ? o.body : JSON.stringify(o.body)) : undefined,
+  });
+  if (r.status === 204) return {};
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401 && U && !p.startsWith("/auth/")) {
+      U = null;
+      go("login");
+      render();
+      j.error = "Session expired. Please log in again.";
+    }
+    const e = new Error(j.error || "Request failed");
+    e.data = j;
+    throw e;
+  }
+  return j;
+}
+
+const run = async (fn) => {
+  try { await fn(); }
+  catch (e) { toast(e.message + (e.data?.fields ? ": " + Object.values(e.data.fields).flat().join(", ") : "")); }
+};
+
+const H = (h, ev = {}) => {
+  const d = document.createElement("div");
+  d.innerHTML = h;
+  const e = d.firstElementChild;
+  for (const [k, fn] of Object.entries(ev)) {
+    e.querySelectorAll(k).forEach((x) => { x.onclick = () => run(() => fn(x)); });
+  }
+  return e;
+};
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const val = (e, id) => e.querySelector("#" + id).value;
+const roleLabel = (role) => role === "ADMINISTRATOR" ? "Administrator" : role === "VOLUNTEER" ? "Volunteer" : "Member";
+
+const CATS = {
+  PLASTIC: "Plastic",
+  FOOD: "Food",
+  TEXTILE: "Textile",
+  RELIGIOUS: "Religious",
+  MEDICAL: "Medical",
+  HAZARDOUS: "Hazardous",
+  MIXED: "Mixed",
+  OTHER: "Other",
+};
+
+const routes = {};
+const go = (r) => { location.hash = r; };
+
+function nav() {
+  const isAdmin = U?.role === "ADMINISTRATOR";
+  const items = U
+    ? (isAdmin
+        ? [
+            ["home", "Home", ICONS.home],
+            ["lpadmin", "Review", ICONS.shield],
+            ["map", "Map", ICONS.map],
+            ["notes", "Alerts", ICONS.bell, UNREAD_COUNT],
+          ]
+        : [
+            ["home", "Home", ICONS.home],
+            ["lpnew", "Report", ICONS.camera],
+            ["liveproof", "Evidence", ICONS.evidence],
+            ["map", "Map", ICONS.map],
+            ["notes", "Alerts", ICONS.bell, UNREAD_COUNT],
+          ])
+    : [
+        ["login", "Login", ICONS.shield],
+        ["register", "Register", ICONS.evidence],
+      ];
+
+  const cur = (location.hash.slice(1) || "home").split("/")[0];
+  $("#nav").innerHTML =
+    items.map(([k, l, ic, badge]) =>
+      `<a href="#${k}" class="${cur === k ? "on" : ""}"><span class="nav-ic">${ic}</span><span class="nav-lbl">${l}</span>${badge > 0 ? `<span class="nav-badge">${badge > 99 ? "99+" : badge}</span>` : ""}</a>`
+    ).join("") +
+    (U ? `<a id="lo" class="logout-link" title="Logout"><span class="nav-ic">${ICONS.logout}</span><span class="nav-lbl">Logout</span></a>` : "");
+
+  if (U) {
+    $("#lo").onclick = () => run(async () => {
+      await api("/auth/logout", { method: "POST", body: {} });
+      U = null;
+      UNREAD_COUNT = 0;
+      go("login");
+      render();
+    });
+  }
+}
+
+async function render() {
+  const generation = ++renderGeneration;
+  nav();
+  M.replaceChildren();
+  const r = location.hash.slice(1) || (U ? "home" : "login");
+  const route = r.split("/")[0];
+  M.className = ["login", "register", "forgot"].includes(route) ? "narrow" : "";
+  window.scrollTo(0, 0);
+
+  if (!U && !["login", "register", "forgot"].includes(route)) {
+    postAuthRoute = r;
+    return go("login");
+  }
+
+  const f = routes[route] || routes[U ? "home" : "login"];
+  await run(async () => {
+    const el = await f();
+    if (generation !== renderGeneration || r !== (location.hash.slice(1) || (U ? "home" : "login"))) return;
+    if (U && route !== "home" && !["login", "register", "forgot"].includes(route)) {
+      M.append(H(`<div class="page-head"><a class="backhome" href="#home">${ICONS.back} Back to Home</a></div>`));
+    }
+    M.append(el);
+  });
+}
+
+addEventListener("hashchange", render);
+
+function authShell(activeTab, formHtml, events, footHtml = "") {
+  const card = H(
+    `<div class="auth-card">
+      <div class="auth-brand">
+        <img src="/thamirabarani-guardian-logo.png" alt="Thamirabarani Guardian">
+        <h1>Thamirabarani Guardian</h1>
+        <p>Report river pollution with live photo &amp; GPS evidence</p>
+      </div>
+      ${activeTab !== "forgot" ? `<div class="auth-tabs"><a href="#login" class="${activeTab === "login" ? "on" : ""}">Login</a><a href="#register" class="${activeTab === "register" ? "on" : ""}">Create account</a></div>` : ""}
+      ${formHtml}
+      ${footHtml ? `<div class="auth-foot">${footHtml}</div>` : ""}
+    </div>`,
+    events
+  );
+  card.querySelectorAll(".pw-toggle").forEach((btn) => {
+    btn.onclick = () => {
+      const inp = card.querySelector("#" + btn.dataset.target);
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
+    };
+  });
+  return card;
+}
+
+// Wire form submit handler cleanly after returning element
+const wrapAuthSubmit = (fn) => () => {
+  const el = fn();
+  el.querySelector("#af").onsubmit = (ev) => {
+    ev.preventDefault();
+    run(() => el._submit(el));
+  };
+  return el;
+};
+
+routes.login = wrapAuthSubmit(() => {
+  const el = authShell(
+    "login",
+    `<form id="af">
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <label for="pw">Password</label>
+      <div class="pw-wrap"><input id="pw" type="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" class="pw-toggle" data-target="pw">Show</button></div>
+      <button type="submit" class="big">Sign in</button>
+    </form>`,
+    {},
+    `<a href="#forgot">Forgot your password?</a>`
+  );
+  el._submit = async (e) => {
+    U = (await api("/auth/login", { body: { email: val(e, "email"), password: val(e, "pw") } })).user;
+    go(postAuthRoute || "home");
+    postAuthRoute = null;
+    render();
+  };
+  return el;
+});
+
+routes.register = wrapAuthSubmit(() => {
+  const el = authShell(
+    "register",
+    `<form id="af">
+      <label for="name">Full name</label>
+      <input id="name" type="text" autocomplete="name" placeholder="Your full name" required>
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <div class="row2">
+        <div><label for="mobile">Mobile (optional)</label><input id="mobile" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></div>
+        <div><label for="district">District (optional)</label><input id="district" type="text" placeholder="Tirunelveli"></div>
+      </div>
+      <label for="pw">Password</label>
+      <div class="pw-wrap"><input id="pw" type="password" autocomplete="new-password" placeholder="10+ chars, letters &amp; a number" required><button type="button" class="pw-toggle" data-target="pw">Show</button></div>
+      <button type="submit" class="big">Create account</button>
+    </form>`,
+    {},
+    `Already have an account? <a href="#login">Sign in</a>`
+  );
+  el._submit = async (e) => {
+    U = (await api("/auth/register", {
+      body: {
+        fullName: val(e, "name"),
+        email: val(e, "email"),
+        mobile: val(e, "mobile") || undefined,
+        district: val(e, "district") || undefined,
+        password: val(e, "pw"),
+      },
+    })).user;
+    go(postAuthRoute || "home");
+    postAuthRoute = null;
+    render();
+  };
+  return el;
+});
+
+routes.forgot = wrapAuthSubmit(() => {
+  const el = authShell(
+    "forgot",
+    `<form id="af">
+      <h2 style="margin-bottom:6px">Reset password</h2>
+      <p class="sub">Enter your email and we will send a password reset link if an account exists.</p>
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <button type="submit" class="big">Send reset link</button>
+    </form>`,
+    {},
+    `<a href="#login">Back to login</a>`
+  );
+  el._submit = async (e) => {
+    await api("/auth/forgot-password", { body: { email: val(e, "email") } });
+    toast("If the account exists, a reset link was sent.");
+  };
+  return el;
+});
+
+routes.home = async () => {
+  const adm = U.role === "ADMINISTRATOR";
+  const name = esc(U.profile?.fullName || "User");
+
+  if (adm) {
+    const st = await api("/admin/stats").catch(() => ({ users: 0, reports: 0, liveEvidence: 0, pendingReviews: 0, verifiedEvidence: 0 }));
+    return H(
+      `<div class="home-shell">
+        <section class="welcome-banner">
+          <div class="welcome-copy">
+            <small>Administration</small>
+            <h1>Welcome, ${name}</h1>
+            <p>Verify submitted pollution reports, monitor verified river locations, and send updates to users.</p>
+          </div>
+          <span class="role-pill">${roleLabel(U.role)}</span>
+        </section>
+
+        <div class="stat-strip cols-4">
+          <div class="stat-card warn"><b>${st.pendingReviews}</b><span>Pending Reviews</span></div>
+          <div class="stat-card accent"><b>${st.verifiedEvidence}</b><span>Verified Evidence</span></div>
+          <div class="stat-card"><b>${st.reports}</b><span>Total Reports</span></div>
+          <div class="stat-card"><b>${st.users}</b><span>Users</span></div>
+        </div>
+
+        <div class="section-label"><h3>Core Tools</h3></div>
+        <div class="option-grid">
+          <a class="option-card" href="#lpadmin">
+            <div class="option-top">
+              <span class="option-icon review">${ICONS.shield}</span>
+              <span class="option-pill ${st.pendingReviews > 0 ? "alert" : ""}">${st.pendingReviews} pending</span>
+            </div>
+            <div>
+              <b>Review Reports</b>
+              <p>Inspect live camera photos, GPS coordinates, and verify or reject submissions.</p>
+            </div>
+            <span class="option-link">Open reviews ${ICONS.arrow}</span>
+          </a>
+
+          <a class="option-card" href="#map">
+            <div class="option-top">
+              <span class="option-icon map">${ICONS.map}</span>
+              <span class="option-pill">${st.verifiedEvidence} pins</span>
+            </div>
+            <div>
+              <b>Verified Reports Map</b>
+              <p>Explore all verified pollution and live-evidence locations across the basin.</p>
+            </div>
+            <span class="option-link">Open map ${ICONS.arrow}</span>
+          </a>
+
+          <a class="option-card" href="#notes">
+            <div class="option-top">
+              <span class="option-icon notes">${ICONS.bell}</span>
+              <span class="option-pill">Broadcast</span>
+            </div>
+            <div>
+              <b>Notifications</b>
+              <p>Send important river updates and alerts to users and volunteers.</p>
+            </div>
+            <span class="option-link">Send update ${ICONS.arrow}</span>
+          </a>
+        </div>
+      </div>`
+    );
+  }
+
+  const st = await api("/users/me/stats").catch(() => ({ reports: 0, liveEvidence: 0, verifiedEvidence: 0, pendingEvidence: 0, unreadNotifications: 0 }));
+  UNREAD_COUNT = st.unreadNotifications || 0;
+  nav();
+
+  return H(
+    `<div class="home-shell">
+      <section class="welcome-banner">
+        <div class="welcome-copy">
+          <small>Welcome back</small>
+          <h1>Hello, ${name}</h1>
+          <p>Help keep the Thamirabarani river clean by submitting live photo and GPS pollution reports.</p>
+        </div>
+        <span class="role-pill">${roleLabel(U.role)}</span>
+      </section>
+
+      <div class="stat-strip">
+        <div class="stat-card"><b>${st.liveEvidence}</b><span>Submitted Reports</span></div>
+        <div class="stat-card accent"><b>${st.verifiedEvidence}</b><span>Verified</span></div>
+        <div class="stat-card warn"><b>${st.unreadNotifications}</b><span>Unread Alerts</span></div>
+      </div>
+
+      <a class="hero-action" href="#lpnew">
+        <span class="hero-icon">${ICONS.camera}</span>
+        <span class="hero-text">
+          <b>Submit a Live Report</b>
+          <small>Capture a live photo and automatically attach your verified GPS location.</small>
+        </span>
+        <span class="hero-cta">Start now ${ICONS.arrow}</span>
+      </a>
+
+      <div class="section-label"><h3>Your Options</h3></div>
+      <div class="option-grid">
+        <a class="option-card" href="#liveproof">
+          <div class="option-top">
+            <span class="option-icon">${ICONS.evidence}</span>
+            <span class="option-pill">${st.liveEvidence} total</span>
+          </div>
+          <div>
+            <b>My Evidence</b>
+            <p>View all reports you have submitted, inspect captured photos, and track verification status.</p>
+          </div>
+          <span class="option-link">View evidence ${ICONS.arrow}</span>
+        </a>
+
+        <a class="option-card" href="#map">
+          <div class="option-top">
+            <span class="option-icon map">${ICONS.map}</span>
+            <span class="option-pill">Live map</span>
+          </div>
+          <div>
+            <b>Pollution Map</b>
+            <p>See your verified reported locations pinned on an interactive map with GPS accuracy.</p>
+          </div>
+          <span class="option-link">Open map ${ICONS.arrow}</span>
+        </a>
+
+        <a class="option-card" href="#notes">
+          <div class="option-top">
+            <span class="option-icon notes">${ICONS.bell}</span>
+            <span class="option-pill ${st.unreadNotifications > 0 ? "alert" : ""}">${st.unreadNotifications > 0 ? `${st.unreadNotifications} unread` : "All caught up"}</span>
+          </div>
+          <div>
+            <b>Notifications</b>
+            <p>Read verification updates and admin alerts, and manage your notification preferences.</p>
+          </div>
+          <span class="option-link">Open alerts ${ICONS.arrow}</span>
+        </a>
+      </div>
+
+      <div class="how-strip">
+        <div class="how-step"><span class="how-num">1</span><div><b>Capture live photo</b><small>Use your camera directly to ensure fresh evidence.</small></div></div>
+        <div class="how-step"><span class="how-num">2</span><div><b>Lock GPS location</b><small>Exact coordinates and accuracy are stamped automatically.</small></div></div>
+        <div class="how-step"><span class="how-num">3</span><div><b>Get verified</b><small>Track admin review updates and see verified pins on the map.</small></div></div>
+      </div>
+    </div>`
+  );
+};
+
+// Redirect legacy hashes cleanly to active options
+routes.report = () => { go("lpnew"); return H(`<div class="c"><h2>Opening Live Report…</h2></div>`); };
+routes.mine = () => { go("liveproof"); return H(`<div class="c"><h2>Opening My Evidence…</h2></div>`); };
+
+routes.map = async () => {
+  const canViewAll = U.role === "ADMINISTRATOR";
+  const [{ items }, ev] = await Promise.all([
+    api("/reports"),
+    api(canViewAll ? "/liveproof/map" : "/liveproof/mine").catch(() => ({ items: [] })),
+  ]);
+  const verifiedReports = items.filter((r) => ["VERIFIED", "PRIORITIZED", "CLEANING_IN_PROGRESS", "CLEANING_COMPLETED"].includes(r.status) && (canViewAll || r.mine));
+  const verifiedEvidence = ev.items.filter((x) => x.status === "VERIFIED");
+  const totalPins = verifiedReports.length + verifiedEvidence.length;
+
+  const e = H(
+    `<div class="c">
+      <div class="card-head">
+        <div>
+          <h2>${canViewAll ? "Verified Reports Map" : "Pollution Map"}</h2>
+          <p class="sub">${canViewAll ? "All verified pollution reports and live evidence across the river basin." : "Locations of your verified pollution reports and live evidence."}</p>
+        </div>
+        <span class="map-legend"><span class="dot red"></span>${totalPins} verified location${totalPins === 1 ? "" : "s"}</span>
+      </div>
+      <div id="map" style="height:500px"></div>
+    </div>`
+  );
+
+  setTimeout(() => {
+    const map = L.map("map").setView([8.7, 77.7], 9);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(map);
+    const pts = [];
+
+    verifiedReports.forEach((r) => {
+      const c = "#dc2626";
+      L.circleMarker([r.lat, r.lng], { radius: 10, color: c, weight: 3, fillColor: c, fillOpacity: 0.55 })
+        .addTo(map)
+        .bindPopup(`<b>Verified report</b><br>${esc(CATS[r.category] || r.category)}<br>${esc(r.status.replace(/_/g, " "))}`);
+      pts.push([r.lat, r.lng]);
+    });
+
+    verifiedEvidence.forEach((x) => {
+      L.circle([x.latitude, x.longitude], { radius: Math.max(x.gpsAccuracy, 8), color: "#dc2626", weight: 2, fillColor: "#dc2626", fillOpacity: 0.16 })
+        .addTo(map)
+        .bindPopup(`<b>Verified live report ${esc(x.ref)}</b><br>${esc(CATS[x.activityType] || x.activityType)}<br>Accuracy: ±${Math.round(x.gpsAccuracy)} m`);
+      pts.push([x.latitude, x.longitude]);
+    });
+
+    if (FOCUS) {
+      const f = FOCUS;
+      FOCUS = null;
+      L.circle([f.lat, f.lng], { radius: Math.max(f.acc || 0, 15), color: "#dc2626", weight: 3, fillColor: "#dc2626", fillOpacity: 0.25 }).addTo(map);
+      L.circleMarker([f.lat, f.lng], { radius: 8, color: "#fff", weight: 2, fillColor: "#dc2626", fillOpacity: 1 })
+        .addTo(map)
+        .bindPopup(`<b>Submitted location</b><br>${f.lat.toFixed(5)}, ${f.lng.toFixed(5)}`)
+        .openPopup();
+      map.setView([f.lat, f.lng], 17);
+    } else if (pts.length) {
+      map.fitBounds(pts, { maxZoom: 16, padding: [30, 30] });
+    }
+    setTimeout(() => map.invalidateSize(), 200);
+  });
+
+  return e;
+};
+
+routes.notes = async () => {
+  if (U.role === "ADMINISTRATOR") {
+    const w = H(
+      `<div class="c">
+        <div class="card-head">
+          <div>
+            <h2>Send Notification</h2>
+            <p class="sub">Share announcements or river-safety alerts with users.</p>
+          </div>
+        </div>
+        <label for="aud">Audience</label>
+        <select id="aud">
+          <option value="">Everyone</option>
+          <option value="PUBLIC_USER">Members</option>
+          <option value="VOLUNTEER">Volunteers</option>
+          <option value="ADMINISTRATOR">Administrators</option>
+        </select>
+        <label for="nt">Title</label>
+        <input id="nt" placeholder="e.g. Heavy flow alert near Tirunelveli">
+        <label for="nb">Message</label>
+        <textarea id="nb" rows="4" placeholder="Write a clear, helpful message for recipients..."></textarea>
+        <button id="send">${ICONS.send} Send notification</button>
+      </div>`,
+      {
+        "#send": async () => {
+          const title = val(w, "nt").trim();
+          const body = val(w, "nb").trim();
+          const role = val(w, "aud") || undefined;
+          if (title.length < 3 || body.length < 3) throw new Error("Title and message must be at least 3 characters");
+          const r = await api("/admin/broadcast", { body: { title, body, role } });
+          w.querySelector("#nt").value = "";
+          w.querySelector("#nb").value = "";
+          toast(`Notification sent to ${r.sent} user${r.sent === 1 ? "" : "s"}`);
+        },
+      }
+    );
+    return w;
+  }
+
+  const [{ items }, { prefs }] = await Promise.all([api("/users/me/notifications"), api("/users/me/preferences")]);
+  const unread = items.filter((n) => !n.readAt);
+  UNREAD_COUNT = unread.length;
+  nav();
+
+  return H(
+    `<div>
+      <div class="c">
+        <div class="card-head">
+          <div>
+            <h2>Notifications</h2>
+            <p class="sub">Updates on your pollution reports and announcements.</p>
+          </div>
+          ${unread.length ? `<button class="a sm" id="readAll">Mark all read (${unread.length})</button>` : ""}
+        </div>
+        ${items.length
+          ? items.map((n) =>
+              `<div class="r ${n.readAt ? "" : "unread"}">
+                <div class="r-main">
+                  <div class="r-title">${esc(n.title)}${n.readAt ? "" : `<span class="chip wait">New</span>`}</div>
+                  <div class="r-meta" style="color:var(--ink-soft);margin-bottom:3px">${esc(n.body)}</div>
+                  <div class="r-meta">${new Date(n.createdAt).toLocaleString()}</div>
+                </div>
+                ${n.readAt ? "" : `<div class="r-actions"><button class="a sm rd" data-i="${n.id}">Mark read</button></div>`}
+              </div>`
+            ).join("")
+          : `<div class="empty-state"><span class="empty-icon">${ICONS.inbox}</span><b>No notifications yet</b><p>You will see report verification updates and alerts here.</p></div>`
+        }
+      </div>
+
+      <div class="c">
+        <h3 style="margin-top:0">Preferences</h3>
+        <label class="toggle-row" for="inApp">
+          <span>
+            <b>In-app notifications</b>
+            <small>Receive report status updates and river alerts inside the app.</small>
+          </span>
+          <input type="checkbox" id="inApp" ${prefs.inApp !== false ? "checked" : ""}>
+        </label>
+        <button id="sp">${ICONS.check} Save preferences</button>
+      </div>
+    </div>`,
+    {
+      ".rd": async (x) => {
+        await api(`/users/me/notifications/${x.dataset.i}/read`, { body: {} });
+        render();
+      },
+      "#readAll": async () => {
+        await Promise.all(unread.map((n) => api(`/users/me/notifications/${n.id}/read`, { body: {} })));
+        toast("All notifications marked as read");
+        render();
+      },
+      "#sp": async () => {
+        await api("/users/me/preferences", { method: "PUT", body: { inApp: $("#inApp").checked, push: false } });
+        toast("Preferences saved");
+      },
+    }
+  );
+};
+
+addEventListener("load", async () => {
+  try { U = (await api("/auth/me")).user; } catch {}
+  render();
+});

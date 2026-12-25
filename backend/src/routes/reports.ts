@@ -7,7 +7,6 @@ import { upload, saveImage, readBlob } from "../lib/upload";
 import { bbox, km } from "../lib/geo";
 import { score } from "../lib/priority";
 import { audit } from "../lib/audit";
-import { notifyMany, adminIds } from "../lib/notify";
 
 export const reportRouter = Router();
 const body = z.object({
@@ -27,12 +26,6 @@ reportRouter.post("/", requireAuth, upload.single("photo"), async (req, res, nex
     const url = await saveImage(req.file, "reports");
     const loc = await prisma.pollutionLocation.create({ data: { latitude: d.latitude, longitude: d.longitude, label: d.address } });
     const report = await prisma.pollutionReport.create({ data: { reporterId: req.user!.id, locationId: loc.id, description: d.description ?? "", photoUrls: [url], category: d.category, address: d.address, wasteVolume: d.wasteVolume, priority: await score({ latitude: d.latitude, longitude: d.longitude, category: d.category, wasteVolume: d.wasteVolume }) } });
-    // Recurrence: a new report near a location cleaned by a completed campaign.
-    const prev = await prisma.campaign.findFirst({ where: { status: "COMPLETED", location: { latitude: b.lat, longitude: b.lng } }, include: { location: true } });
-    if (prev && km(d.latitude, d.longitude, prev.location.latitude, prev.location.longitude) <= 0.05) {
-      await prisma.pollutionReport.update({ where: { id: report.id }, data: { recurrence: true, recurrenceCampaignId: prev.id } });
-      await notifyMany(await adminIds(), "Recurring pollution", `New report near a location cleaned by "${prev.title}". Consider a follow-up inspection.`);
-    }
     await audit(req.user!.id, "report.create", "PollutionReport", report.id);
     res.status(201).json({ report });
   } catch (e) { next(e); }
@@ -67,7 +60,7 @@ reportRouter.get("/:id", requireAuth, async (req, res, next) => {
 // Map feed: verified+ reports for everyone logged in; unverified only for admins ("where authorized").
 reportRouter.get("/", requireAuth, async (req, res, next) => {
   try {
-    const canViewAll = req.user!.role === "ADMINISTRATOR" || req.user!.role === "GROUP_LEADER";
+    const canViewAll = req.user!.role === "ADMINISTRATOR";
     const q = z.object({ category: z.string().optional(), status: z.string().optional() }).parse(req.query);
     const hidden: ReportStatus[] = ["SUBMITTED", "UNDER_VERIFICATION"];
     const items = await prisma.pollutionReport.findMany({ where: { ...(canViewAll ? {} : { OR: [{ status: { notIn: hidden } }, { reporterId: req.user!.id }] }), ...(q.category ? { category: q.category as any } : {}), ...(q.status ? { status: q.status as any } : {}) }, include: { location: true }, take: 1000 });

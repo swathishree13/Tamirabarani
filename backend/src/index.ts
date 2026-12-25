@@ -9,10 +9,6 @@ import { HttpError } from "./middleware/auth";
 import { authRouter } from "./routes/auth";
 import { userRouter, adminRouter } from "./routes/users";
 import { reportRouter } from "./routes/reports";
-import { groupRouter, inviteRouter } from "./routes/groups";
-import { campaignRouter } from "./routes/campaigns";
-import { certRouter, verifyRouter } from "./routes/certificates";
-import { sendReminders } from "./lib/reminders";
 import { deleteExpiredRecords } from "./lib/notify";
 import { liveRouter } from "./routes/liveproof";
 import { adminCenter } from "./routes/admin";
@@ -66,12 +62,7 @@ app.use("/api/users", userRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/admin", adminCenter);
 app.use("/api/reports", reportRouter);
-app.use("/api/groups", groupRouter);
-app.use("/api/invitations", inviteRouter);
-app.use("/api/campaigns", campaignRouter);
 app.use("/api/liveproof", liveRouter);
-app.use("/api/certificates", certRouter);
-app.use("/api/verify", verifyRouter);
 app.use(express.static(path.join(BACKEND_ROOT, "public")));
 app.use("/uploads", express.static(UPLOAD_DIR, { dotfiles: "deny", index: false }));
 
@@ -83,7 +74,6 @@ app.use((e: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 if (require.main === module) {
   app.listen(config.port, "0.0.0.0", () => console.log(`\nThamirabarani Guardian running\n  Open: http://localhost:${config.port}\n  Health: http://localhost:${config.port}/api/health\n`));
-  setInterval(() => sendReminders().catch(console.error), 3600_000);
   setInterval(() => deleteExpiredRecords().catch(console.error), 86400_000);
 }
 

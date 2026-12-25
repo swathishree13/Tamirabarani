@@ -1,1 +1,7 @@
-{ "recommendations": ["Prisma.prisma", "dbaeumer.vscode-eslint"] }
+{
+    "recommendations": [
+        "Prisma.prisma",
+        "dbaeumer.vscode-eslint",
+        "meteorstudio.cursorcode"
+    ]
+}
