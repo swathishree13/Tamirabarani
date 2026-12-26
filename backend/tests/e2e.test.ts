@@ -1,7 +1,7 @@
 // Workflow test against a running API + migrated database with a seeded admin.
 // Run: API_URL=http://localhost:4000 SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD=... npm test
-import test from "node:test";
-import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
 const API = (process.env.API_URL ?? "http://localhost:4000") + "/api";
 class Client {
   cookie = "";

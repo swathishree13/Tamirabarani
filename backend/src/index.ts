@@ -37,8 +37,10 @@ app.use(cors({ origin: config.origins, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
-app.use(["/app.js", "/liveproof.js", "/styles.css", "/index.html"], (_req, res, next) => {
-  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+app.use((req, res, next) => {
+  if (req.path === "/" || req.path === "/index.html" || req.path.startsWith("/styles/") || req.path.startsWith("/js/")) {
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  }
   next();
 });
 

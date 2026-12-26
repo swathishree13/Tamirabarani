@@ -78,11 +78,65 @@ liveRouter.get("/mine", requireAuth, async (req, res, next) => {
   try { res.json({ items: (await prisma.liveEvidence.findMany({ where: { volunteerId: req.user!.id }, include: inc, orderBy: { serverTimestamp: "desc" }, take: 500 })).map(view) }); } catch (e) { next(e); }
 });
 
-// Map feed for administrators: expose verified locations and review status only.
-liveRouter.get("/map", requireAuth, requireRole("ADMINISTRATOR"), async (_req, res, next) => {
+// Map feed for all authenticated users: shows ONLY admin-approved (VERIFIED) areas with image preview and waste type (no personal PII).
+liveRouter.get("/map", requireAuth, async (req, res, next) => {
   try {
-    const items = await prisma.liveEvidence.findMany({ where: { status: "VERIFIED" }, select: { id: true, ref: true, activityType: true, latitude: true, longitude: true, gpsAccuracy: true, status: true, serverTimestamp: true }, orderBy: { serverTimestamp: "desc" }, take: 1000 });
-    res.json({ items });
+    const items = await prisma.liveEvidence.findMany({
+      where: { status: "VERIFIED" },
+      select: {
+        id: true,
+        ref: true,
+        activityType: true,
+        latitude: true,
+        longitude: true,
+        gpsAccuracy: true,
+        status: true,
+        description: true,
+        serverTimestamp: true,
+        volunteerId: true,
+      },
+      orderBy: { serverTimestamp: "desc" },
+      take: 1000,
+    });
+    res.json({
+      items: items.map((e) => ({
+        id: e.id,
+        ref: e.ref,
+        activityType: e.activityType,
+        latitude: e.latitude,
+        longitude: e.longitude,
+        gpsAccuracy: e.gpsAccuracy,
+        status: e.status,
+        description: e.description || "",
+        serverTimestamp: e.serverTimestamp,
+        mine: e.volunteerId === req.user!.id,
+        imageUrl: `/api/liveproof/${encodeURIComponent(e.id)}/preview`,
+      })),
+    });
+  } catch (e) { next(e); }
+});
+
+// Safe evidence preview image for all authenticated users on the pollution map (original image stays private).
+liveRouter.get("/:id/preview", requireAuth, async (req, res, next) => {
+  try {
+    const e = await prisma.liveEvidence.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, status: true, volunteerId: true, evidenceFile: true },
+    });
+    if (!e || (e.status !== "VERIFIED" && e.volunteerId !== req.user!.id && req.user!.role !== "ADMINISTRATOR")) {
+      throw new HttpError(404, "Image not found");
+    }
+    res.setHeader("Cache-Control", "private, max-age=300");
+    if (e.evidenceFile.startsWith("vercel-blob:")) {
+      const blob = await readBlob(e.evidenceFile);
+      res.type(blob.contentType).send(blob.buffer);
+    } else if (/^https?:\/\//i.test(e.evidenceFile)) {
+      const response = await fetch(e.evidenceFile);
+      if (!response.ok) throw new HttpError(502, "Evidence image unavailable");
+      res.type("image/jpeg").send(Buffer.from(await response.arrayBuffer()));
+    } else {
+      res.type("image/jpeg").sendFile(path.join(EVIDENCE_DIR, e.evidenceFile));
+    }
   } catch (e) { next(e); }
 });
 

@@ -1,0 +1,70 @@
+/* Design Tokens — Matched to Thamirabarani Guardian Logo (Forest Green, River Teal, Warm Gold) */
+:root {
+  --g: #103d30;
+  --g2: #185745;
+  --g3: #2d8877;
+  --acc: #2d8877;
+  --acc-soft: #e5f2ee;
+  --gold: #d5ac60;
+  --gold-deep: #b88b3a;
+  --gold-soft: #fbf5e6;
+  --mint: #d9e9e1;
+
+  --bg: #f6f7f3;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #edf2ee;
+  --ink: #0f1f1a;
+  --ink-2: #344640;
+  --mut: #5a6b65;
+  --line: #e2e8ec;
+  --line-strong: #c9d4d8;
+
+  --ok: #14532d;
+  --ok-mid: #16a34a;
+  --ok-bg: #dcfce7;
+  --ok-line: #86efac;
+
+  --warn: #854d0e;
+  --warn-mid: #d97706;
+  --warn-bg: #fef3c7;
+  --warn-line: #fcd34d;
+
+  --bad: #991b1b;
+  --bad-mid: #dc2626;
+  --bad-bg: #fee2e2;
+  --bad-line: #fca5a5;
+
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Tamil", "Latha", "Nirmala UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.88rem;
+  --fs-md: 0.96rem;
+  --fs-lg: 1.12rem;
+  --fs-xl: 1.32rem;
+  --fs-2xl: 1.75rem;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+
+  --sh-sm: 0 1px 3px rgba(11, 46, 36, 0.05);
+  --sh-md: 0 4px 16px rgba(11, 46, 36, 0.06);
+  --sh-lg: 0 14px 36px rgba(11, 46, 36, 0.16);
+
+  --header-h: 66px;
+  --bottom-nav-h: 68px;
+  --max-w: 960px;
+  --touch: 46px;
+}
+
+html[lang="ta"] body { line-height: 1.6; }

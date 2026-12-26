@@ -38,12 +38,12 @@ reportRouter.get("/:id/photo/:index", requireAuth, async (req, res, next) => {
   try {
     const report = await prisma.pollutionReport.findUnique({ where: { id: req.params.id } });
     const index = Number(req.params.index);
-    if (!report || (report.reporterId !== req.user!.id && req.user!.role !== "ADMINISTRATOR" && report.status === "SUBMITTED")) throw new HttpError(404, "Report not found");
+    if (!report || report.mergedIntoId) throw new HttpError(404, "Report not found");
     if (!Number.isInteger(index) || index < 0 || index >= report.photoUrls.length) throw new HttpError(404, "Image not found");
     const file = report.photoUrls[index];
     if (file.startsWith("vercel-blob:")) {
       const blob = await readBlob(file);
-      res.setHeader("Cache-Control", "public, max-age=3600");
+      res.setHeader("Cache-Control", "private, max-age=3600");
       return res.type(blob.contentType).send(blob.buffer);
     }
     res.redirect(file.startsWith("/") || /^https?:\/\//i.test(file) ? file : `/uploads/${encodeURIComponent(file)}`);
@@ -57,15 +57,38 @@ reportRouter.get("/:id", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Map feed: verified+ reports for everyone logged in; unverified only for admins ("where authorized").
+// Map feed: only admin-approved (VERIFIED) reports are shown to all users (no personal reporter PII).
 reportRouter.get("/", requireAuth, async (req, res, next) => {
   try {
-    const canViewAll = req.user!.role === "ADMINISTRATOR";
-    const q = z.object({ category: z.string().optional(), status: z.string().optional() }).parse(req.query);
-    const hidden: ReportStatus[] = ["SUBMITTED", "UNDER_VERIFICATION"];
-    const items = await prisma.pollutionReport.findMany({ where: { ...(canViewAll ? {} : { OR: [{ status: { notIn: hidden } }, { reporterId: req.user!.id }] }), ...(q.category ? { category: q.category as any } : {}), ...(q.status ? { status: q.status as any } : {}) }, include: { location: true }, take: 1000 });
+    const q = z.object({ category: z.string().optional() }).parse(req.query);
+    const items = await prisma.pollutionReport.findMany({
+      where: {
+        mergedIntoId: null,
+        status: "VERIFIED",
+        ...(q.category ? { category: q.category as any } : {}),
+      },
+      include: { location: true },
+      orderBy: { createdAt: "desc" },
+      take: 1000,
+    });
     const cfg = await prisma.priorityConfig.upsert({ where: { id: 1 }, update: {}, create: {} });
-    res.json({ items: items.map((r) => ({ id: r.id, lat: r.location.latitude, lng: r.location.longitude, category: r.category, status: r.status, priority: r.priority, hotspot: r.priority >= cfg.hotspotThreshold, weight: r.priority, mine: r.reporterId === req.user!.id })) });
+    res.json({
+      items: items.map((r) => ({
+        id: r.id,
+        lat: r.location.latitude,
+        lng: r.location.longitude,
+        category: r.category,
+        status: r.status,
+        priority: r.priority,
+        hotspot: r.priority >= cfg.hotspotThreshold,
+        weight: r.priority,
+        mine: r.reporterId === req.user!.id,
+        description: r.description || "",
+        address: r.address || r.location.label || "",
+        createdAt: r.createdAt,
+        photoUrl: r.photoUrls?.length ? `/api/reports/${encodeURIComponent(r.id)}/photo/0` : null,
+      })),
+    });
   } catch (e) { next(e); }
 });
 
