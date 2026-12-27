@@ -70,6 +70,63 @@ authRouter.post("/admin/login", async (req, res, next) => {
 
 authRouter.post("/logout", (_req, res) => { res.clearCookie("tg_token"); res.json({ ok: true }); });
 
+authRouter.get("/google/config", (_req, res) => {
+  res.json({ clientId: config.googleClientId || null });
+});
+
+authRouter.post("/google", async (req, res, next) => {
+  try {
+    if (!config.googleClientId) {
+      throw new HttpError(503, "Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID to your environment.");
+    }
+    const { credential } = z.object({ credential: z.string().min(20) }).parse(req.body);
+    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+    if (!verifyRes.ok) throw new HttpError(401, "Invalid Google sign-in token");
+    const info = (await verifyRes.json()) as {
+      aud?: string;
+      iss?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      exp?: string | number;
+      name?: string;
+      picture?: string;
+    };
+    const validIss = info.iss === "https://accounts.google.com" || info.iss === "accounts.google.com";
+    const verified = info.email_verified === true || info.email_verified === "true";
+    const notExpired = Number(info.exp) * 1000 > Date.now();
+    if (!info.email || !verified || !validIss || !notExpired || info.aud !== config.googleClientId) {
+      throw new HttpError(401, "Google token verification failed");
+    }
+
+    const email = info.email.toLowerCase();
+    let user = await prisma.user.findUnique({ where: { email }, include: { profile: true } });
+    if (user) {
+      if (user.status !== "ACTIVE") throw new HttpError(403, "Account suspended");
+    } else {
+      const randomPw = crypto.randomBytes(32).toString("hex");
+      user = await prisma.user.create({
+        data: {
+          email,
+          passwordHash: await bcrypt.hash(randomPw, 12),
+          role: "PUBLIC_USER",
+          profile: {
+            create: {
+              fullName: (info.name || email.split("@")[0]).trim().slice(0, 100),
+              imageUrl: info.picture || undefined,
+            },
+          },
+        },
+        include: { profile: true },
+      });
+      await audit(user.id, "auth.google_register", "User", user.id);
+    }
+
+    issue(res, user.id, user.role);
+    await audit(user.id, "auth.google_login");
+    res.json({ user: safe(user) });
+  } catch (e) { next(e); }
+});
+
 authRouter.get("/me", requireAuth, async (req, res, next) => {
   try {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, include: { profile: true } });

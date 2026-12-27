@@ -64,6 +64,7 @@
       sendResetBtn: "Send Reset Link",
       backLogin: "Back to Sign In",
       resetSent: "If this email exists, a reset link was sent.",
+      orDivider: "or",
       audioAuth: "Welcome to Thamirabarani Guardian. Enter your email and password to sign in, or tap New Account to register.",
 
       // Home
@@ -371,6 +372,7 @@
       sendResetBtn: "இணைப்பு அனுப்பு",
       backLogin: "உள்நுழைவுக்குத் திரும்ப",
       resetSent: "கணக்கு இருந்தால் மீட்பு இணைப்பு அனுப்பப்பட்டுள்ளது.",
+      orDivider: "அல்லது",
       audioAuth: "தாமிரபரணி காவலனுக்கு வரவேற்கிறோம். உள்நுழைய மின்னஞ்சல் மற்றும் கடவுச்சொல் உள்ளிடவும். புதியவர் என்றால் புதிய கணக்கு என்பதைத் தொடவும்.",
 
       // Home

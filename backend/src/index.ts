@@ -19,11 +19,12 @@ export const app = express();
 app.use(helmet({
   contentSecurityPolicy: { directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", "https://cdnjs.cloudflare.com"],
-    styleSrc: ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com"],
-    imgSrc: ["'self'", "data:", "blob:", "https://cdnjs.cloudflare.com", "https://tile.openstreetmap.org", "https://*.tile.openstreetmap.org"],
+    scriptSrc: ["'self'", "https://cdnjs.cloudflare.com", "https://accounts.google.com"],
+    styleSrc: ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://accounts.google.com"],
+    imgSrc: ["'self'", "data:", "blob:", "https://cdnjs.cloudflare.com", "https://tile.openstreetmap.org", "https://*.tile.openstreetmap.org", "https://*.googleusercontent.com"],
     mediaSrc: ["'self'", "blob:"],
-    connectSrc: ["'self'", "https://script.google.com", "https://script.googleusercontent.com"],
+    connectSrc: ["'self'", "https://script.google.com", "https://script.googleusercontent.com", "https://accounts.google.com"],
+    frameSrc: ["'self'", "https://accounts.google.com"],
     objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"], frameAncestors: ["'self'"],
     upgradeInsecureRequests: config.cookieSecure ? [] : null,
   } },

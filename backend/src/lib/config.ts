@@ -22,5 +22,6 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
   cookieSecure: process.env.COOKIE_SECURE === "true",
   origins: [process.env.CLIENT_ORIGIN, process.env.ADMIN_ORIGIN, process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined].filter(Boolean) as string[],
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
   port: Number(process.env.PORT ?? 4000),
 };

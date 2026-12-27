@@ -41,7 +41,7 @@ window.renderNav = () => {
 
   header.innerHTML = `
     <a class="logo" href="${U ? "#home" : "#login"}" aria-label="Thamirabarani Guardian">
-      <img class="brand-mark" src="/thamirabarani-guardian-logo.png" alt="">
+      <img class="brand-mark" src="/thamirabarani-guardian-logo.png?v=20261227-v16" alt="">
       <span class="brand-text">
         <strong>${lang === "ta" ? "தாமிரபரணி" : "THAMIRABARANI"}</strong>
         <small>${lang === "ta" ? "காவலன்" : "GUARDIAN"}</small>

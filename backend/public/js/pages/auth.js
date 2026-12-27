@@ -1,11 +1,72 @@
-/* Auth Pages — Clean, Minimal, Bilingual */
+/* Auth Pages — Clean, Minimal, Bilingual + Google Sign-In */
 (function () {
+  let gsiPromise = null;
+  let cachedClientId = undefined;
+
+  function loadGsiScript() {
+    if (window.google?.accounts?.id) return Promise.resolve();
+    if (gsiPromise) return gsiPromise;
+    gsiPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.onload = () => resolve();
+      s.onerror = () => { gsiPromise = null; reject(new Error("Could not load Google Sign-In")); };
+      document.head.appendChild(s);
+    });
+    return gsiPromise;
+  }
+
+  async function mountGoogleButton(slot) {
+    if (!slot) return;
+    try {
+      if (cachedClientId === undefined) {
+        const cfg = await api("/auth/google/config");
+        cachedClientId = cfg.clientId || null;
+      }
+      if (!cachedClientId) {
+        slot.hidden = true;
+        const wrap = slot.closest(".google-section");
+        if (wrap) wrap.hidden = true;
+        return;
+      }
+      await loadGsiScript();
+      const btnTarget = slot.querySelector(".google-btn-target");
+      if (!btnTarget || !document.body.contains(btnTarget)) return;
+      window.google.accounts.id.initialize({
+        client_id: cachedClientId,
+        callback: (response) => {
+          run(async () => {
+            const r = await api("/auth/google", { body: { credential: response.credential } });
+            App.user = r.user;
+            go(App.postAuthRoute || "home");
+            App.postAuthRoute = null;
+            window.render();
+          });
+        },
+      });
+      window.google.accounts.id.renderButton(btnTarget, {
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        width: Math.min(340, Math.max(240, btnTarget.parentElement?.clientWidth || 320)),
+        text: "continue_with",
+        locale: window.getLang() === "ta" ? "ta" : "en",
+      });
+    } catch {
+      const wrap = slot.closest(".google-section");
+      if (wrap) wrap.hidden = true;
+    }
+  }
+
   function authShell(mode, innerHtml, footHtml) {
     const lang = window.getLang();
+    const showGoogle = mode === "login" || mode === "register";
     const el = H(`
       <div class="auth-card">
         <div class="auth-brand">
-          <img src="/thamirabarani-guardian-logo.png" alt="">
+          <img src="/thamirabarani-guardian-logo.png?v=20261227-v16" alt="">
           <h1>${lang === "ta" ? "தாமிரபரணி காவலன்" : "Thamirabarani Guardian"}</h1>
           <p>${esc(t("authTagline"))}</p>
         </div>
@@ -15,6 +76,11 @@
             <a href="#register" role="tab" aria-selected="${mode === "register"}" class="${mode === "register" ? "on" : ""}">${esc(t("registerTab"))}</a>
           </div>` : ""}
         ${innerHtml}
+        ${showGoogle ? `
+          <div class="google-section">
+            <div class="auth-divider"><span>${esc(t("orDivider"))}</span></div>
+            <div class="google-btn-wrap"><div class="google-btn-target"></div></div>
+          </div>` : ""}
         ${footHtml ? `<div class="auth-foot">${footHtml}</div>` : ""}
       </div>
     `);
@@ -26,6 +92,9 @@
         btn.textContent = show ? t("hide") : t("show");
       };
     });
+    if (showGoogle) {
+      setTimeout(() => mountGoogleButton(el.querySelector(".google-btn-wrap")), 0);
+    }
     return el;
   }
 

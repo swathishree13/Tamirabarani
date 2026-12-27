@@ -73,6 +73,10 @@ main.narrow { max-width: 440px; padding-top: 32px; }
 .auth-tabs a { display: flex; align-items: center; justify-content: center; min-height: 42px; border-radius: 9px; color: var(--mut); font-size: var(--fs-sm); font-weight: 750; text-decoration: none; }
 .auth-tabs a.on { background: var(--g); color: var(--gold); }
 .auth-foot { text-align: center; margin-top: 14px; font-size: var(--fs-sm); color: var(--mut); }
+.google-section { margin-top: 14px; }
+.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--mut); font-size: 12.5px; font-weight: 700; text-transform: uppercase; margin-bottom: 12px; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.google-btn-wrap { display: flex; justify-content: center; min-height: 42px; }
 
 /* Mobile Bottom Nav */
 .bottom-nav {
