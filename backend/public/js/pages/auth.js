@@ -46,11 +46,13 @@
           });
         },
       });
+      const avail = Math.floor(slot.getBoundingClientRect().width || slot.parentElement?.getBoundingClientRect().width || 280);
+      const btnWidth = Math.min(360, Math.max(200, avail));
       window.google.accounts.id.renderButton(btnTarget, {
         theme: "outline",
         size: "large",
         shape: "pill",
-        width: Math.min(340, Math.max(240, btnTarget.parentElement?.clientWidth || 320)),
+        width: btnWidth,
         text: "continue_with",
         locale: window.getLang() === "ta" ? "ta" : "en",
       });
