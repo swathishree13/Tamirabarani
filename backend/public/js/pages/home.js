@@ -66,12 +66,22 @@ App.routes.home = async () => {
                </span>
                <span class="cta-arrow">${ICONS.arrow}</span>
              </a>
-             <div class="tile-grid">
-               <a class="action-tile" href="#map">
+             <a class="home-cta-map" href="#map">
+               <span class="map-ic">${ICONS.map}</span>
+               <span class="cta-copy">
                  <b>${lang === "ta" ? "புகார் வரைபடம்" : "Pollution Map"}</b>
                  <span>${lang === "ta" ? "Pollution Map" : "புகார் வரைபடம்"}</span>
+               </span>
+               <span class="chip ok">${spots.length}</span>
+             </a>
+             <div class="pass-cert-grid">
+               <a class="pc-tile" href="#pass-admin">
+                 <span class="pc-ic pass">${ICONS.pass}</span>
+                 <b>${lang === "ta" ? "பாஸ் & சான்றிதழ்" : "Passes & Certs"}</b>
+                 <span>${lang === "ta" ? "Admin Review" : "நிர்வாகம்"}</span>
                </a>
-               <a class="action-tile" href="#notes">
+               <a class="pc-tile" href="#notes">
+                 <span class="pc-ic cert">${ICONS.bell}</span>
                  <b>${lang === "ta" ? "தகவல் அனுப்பு" : "Send Alert"}</b>
                  <span>${lang === "ta" ? "Send Alert" : "தகவல் அனுப்பு"}</span>
                </a>
@@ -91,7 +101,19 @@ App.routes.home = async () => {
                  <span>${lang === "ta" ? "Pollution Map" : "புகார் வரைபடம்"}</span>
                </span>
                <span class="chip ok">${spots.length}</span>
-             </a>`
+             </a>
+             <div class="pass-cert-grid">
+               <a class="pc-tile" href="#pass">
+                 <span class="pc-ic pass">${ICONS.pass}</span>
+                 <b>${lang === "ta" ? "நுழைவுச் சீட்டு" : "Entry Pass"}</b>
+                 <span>${lang === "ta" ? "Entry Pass" : "நுழைவுச் சீட்டு"}</span>
+               </a>
+               <a class="pc-tile" href="#cert">
+                 <span class="pc-ic cert">${ICONS.cert}</span>
+                 <b>${lang === "ta" ? "சான்றிதழ்" : "Certificate"}</b>
+                 <span>${lang === "ta" ? "Certificate" : "சான்றிதழ்"}</span>
+               </a>
+             </div>`
         }
       </div>
 

@@ -23,7 +23,7 @@ app.use(helmet({
     styleSrc: ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com"],
     imgSrc: ["'self'", "data:", "blob:", "https://cdnjs.cloudflare.com", "https://tile.openstreetmap.org", "https://*.tile.openstreetmap.org"],
     mediaSrc: ["'self'", "blob:"],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", "https://script.google.com", "https://script.googleusercontent.com"],
     objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"], frameAncestors: ["'self'"],
     upgradeInsecureRequests: config.cookieSecure ? [] : null,
   } },
