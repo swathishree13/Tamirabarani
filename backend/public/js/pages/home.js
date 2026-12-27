@@ -50,44 +50,49 @@ App.routes.home = async () => {
   const heroTitle = lang === "ta" ? "எங்கே குப்பை உள்ளது?" : "Spot Pollution?";
   const heroSub = lang === "ta" ? "புகைப்படம் எடுத்து உடனே புகார் அளியுங்கள்" : "REPORT WITH LIVE PHOTO & GPS";
 
-  const tiles = adm
-    ? [
-        ["lpadmin", lang === "ta" ? "புகார் சரிபார்" : "Check Reports", lang === "ta" ? "Check Reports" : "புகார் சரிபார்", true],
-        ["map", lang === "ta" ? "புகார் வரைபடம்" : "Pollution Map", lang === "ta" ? "Pollution Map" : "புகார் வரைபடம்", false],
-        ["notes", lang === "ta" ? "தகவல் அனுப்பு" : "Send Alert", lang === "ta" ? "Send Alert" : "தகவல் அனுப்பு", false],
-      ]
-    : [
-        ["lpnew", lang === "ta" ? "புகார் அளிக்க" : "Report Now", lang === "ta" ? "Report Now" : "புகார் அளிக்க", true],
-        ["liveproof", lang === "ta" ? "என் புகார்கள்" : "My Reports", lang === "ta" ? "My Reports" : "என் புகார்கள்", false],
-        ["map", lang === "ta" ? "புகார் வரைபடம்" : "Pollution Map", lang === "ta" ? "Pollution Map" : "புகார் வரைபடம்", false],
-        ["notes", lang === "ta" ? "அறிவிப்புகள்" : "Alerts", lang === "ta" ? "Alerts" : "அறிவிப்புகள்", false],
-      ];
-
   const el = H(`
     <section>
       <a class="hero-banner" href="#${adm ? "lpadmin" : "lpnew"}" aria-label="${esc(heroTitle + " - " + heroSub)}">
         <img src="/hero-banner.jpg?v=20261225-v8" alt="${esc(heroTitle + " - " + heroSub)}">
       </a>
 
-      <div class="quick-pills">
+      <div class="home-actions">
         ${adm
-          ? `<a class="q-pill" href="#lpadmin">${ICONS.shield}<span>${lang === "ta" ? "சரிபார்ப்பு" : "Reviews"} (${stRes.pendingReviews || 0})</span></a>
-             <a class="q-pill" href="#map">${ICONS.map}<span>${lang === "ta" ? "அனைத்து இடங்கள்" : "All Spots"} (${spots.length})</span></a>
-             <a class="q-pill" href="#notes">${ICONS.bell}<span>${lang === "ta" ? "அறிவிப்பு" : "Alerts"}</span></a>`
-          : `<a class="q-pill" href="#lpnew">${ICONS.camera}<span>${lang === "ta" ? "நேரடி படம்" : "Live Photo"}</span></a>
-             <a class="q-pill" href="#map">${ICONS.map}<span>${lang === "ta" ? "இடங்கள்" : "Spots"} (${spots.length})</span></a>
-             <a class="q-pill" href="#liveproof">${ICONS.evidence}<span>${lang === "ta" ? "என் பட்டியல்" : "My List"}</span></a>
-             <a class="q-pill" href="#notes">${ICONS.bell}<span>${lang === "ta" ? "அறிவிப்பு" : "Alerts"}${App.unreadCount > 0 ? ` (${App.unreadCount})` : ""}</span></a>`
+          ? `<a class="home-cta-primary" href="#lpadmin">
+               <span class="cta-ic">${ICONS.shield}</span>
+               <span class="cta-copy">
+                 <b>${lang === "ta" ? "புகார் சரிபார்" : "Check Reports"}</b>
+                 <span>${lang === "ta" ? "Check Reports" : "புகார் சரிபார்"} · ${stRes.pendingReviews || 0}</span>
+               </span>
+               <span class="cta-arrow">${ICONS.arrow}</span>
+             </a>
+             <div class="tile-grid">
+               <a class="action-tile" href="#map">
+                 <b>${lang === "ta" ? "புகார் வரைபடம்" : "Pollution Map"}</b>
+                 <span>${lang === "ta" ? "Pollution Map" : "புகார் வரைபடம்"}</span>
+               </a>
+               <a class="action-tile" href="#notes">
+                 <b>${lang === "ta" ? "தகவல் அனுப்பு" : "Send Alert"}</b>
+                 <span>${lang === "ta" ? "Send Alert" : "தகவல் அனுப்பு"}</span>
+               </a>
+             </div>`
+          : `<a class="home-cta-primary" href="#lpnew">
+               <span class="cta-ic">${ICONS.camera}</span>
+               <span class="cta-copy">
+                 <b>${lang === "ta" ? "புகார் அளிக்க" : "Report Now"}</b>
+                 <span>${lang === "ta" ? "Report Now" : "புகார் அளிக்க"}</span>
+               </span>
+               <span class="cta-arrow">${ICONS.arrow}</span>
+             </a>
+             <a class="home-cta-map" href="#map">
+               <span class="map-ic">${ICONS.map}</span>
+               <span class="cta-copy">
+                 <b>${lang === "ta" ? "புகார் வரைபடம்" : "Pollution Map"}</b>
+                 <span>${lang === "ta" ? "Pollution Map" : "புகார் வரைபடம்"}</span>
+               </span>
+               <span class="chip ok">${spots.length}</span>
+             </a>`
         }
-      </div>
-
-      <div class="tile-grid ${adm ? "cols-3" : "cols-4"}">
-        ${tiles.map(([href, mainLbl, subLbl, primary]) =>
-          `<a class="action-tile ${primary ? "primary" : ""}" href="#${href}">
-            <b>${esc(mainLbl)}</b>
-            <span>${esc(subLbl)}</span>
-          </a>`
-        ).join("")}
       </div>
 
       <div class="feed-panel">

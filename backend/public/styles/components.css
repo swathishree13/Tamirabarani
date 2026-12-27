@@ -158,15 +158,119 @@ button.big, .b.big { width: 100%; min-height: 52px; font-size: 1rem; border-radi
 }
 .hero-track .tc svg { width: 18px; height: 18px; }
 
-/* Small Category Pill Strip under Hero (reference style) */
-.quick-pills {
+/* Clean Home Actions — Full-width attractive Report Now + Pollution Map */
+.home-actions {
+  max-width: 780px;
+  margin: 0 auto 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.home-cta-primary {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
+  gap: 14px;
+  width: 100%;
+  min-height: 76px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #093b22 0%, #155d37 54%, #217847 100%);
+  border: 2px solid rgba(247, 201, 72, 0.78);
+  box-shadow: 0 10px 26px rgba(9, 59, 34, 0.24);
+  text-decoration: none;
+  color: #fff;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
+.home-cta-primary:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 14px 32px rgba(9, 59, 34, 0.3);
+  text-decoration: none;
+}
+.home-cta-primary:active { transform: scale(0.99); }
+.home-cta-primary .cta-ic {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f7c948 0%, #e0ab2b 100%);
+  color: #093b22;
+  box-shadow: 0 4px 12px rgba(247, 201, 72, 0.35);
+}
+.home-cta-primary .cta-ic svg { width: 25px; height: 25px; }
+.cta-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-cta-primary .cta-copy b {
+  font-size: 1.2rem;
+  font-weight: 850;
+  color: #f7c948;
+  line-height: 1.2;
+}
+.home-cta-primary .cta-copy span {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #e2f5e8;
+}
+.home-cta-primary .cta-arrow {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f7c948;
+}
+.home-cta-primary .cta-arrow svg { width: 20px; height: 20px; }
+
+.home-cta-map {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 13px 18px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #f6fbf5 100%);
+  border: 1.5px solid #d7e7da;
+  box-shadow: var(--sh-sm);
+  text-decoration: none;
+  color: var(--ink);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.home-cta-map:hover {
+  transform: translateY(-2px);
+  border-color: #1c7243;
+  box-shadow: 0 8px 20px rgba(11, 68, 39, 0.12);
+  text-decoration: none;
+}
+.home-cta-map .map-ic {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 12px;
+  background: #e6f4ea;
+  color: #0b4427;
+}
+.home-cta-map .map-ic svg { width: 22px; height: 22px; }
+.home-cta-map .cta-copy b { font-size: 1.04rem; font-weight: 800; color: #0b4427; line-height: 1.2; }
+.home-cta-map .cta-copy span { font-size: 0.82rem; font-weight: 600; color: var(--mut); }
+
+.home-actions .tile-grid {
+  margin: 0;
+  max-width: none;
+}
+
+/* Small link pill (used for View Map in feed heading) */
 .q-pill {
   display: inline-flex;
   align-items: center;
