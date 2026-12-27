@@ -29,6 +29,7 @@ app.use(helmet({
     upgradeInsecureRequests: config.cookieSecure ? [] : null,
   } },
   crossOriginEmbedderPolicy: false,
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
   crossOriginResourcePolicy: { policy: "cross-origin" },
   referrerPolicy: { policy: "strict-origin-when-cross-origin" },
 }));

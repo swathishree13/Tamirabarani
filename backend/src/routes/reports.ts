@@ -101,3 +101,16 @@ reportRouter.patch("/:id/status", requireAuth, requireRole("ADMINISTRATOR"), asy
     res.json({ report: r });
   } catch (e) { next(e); }
 });
+
+reportRouter.delete("/:id", requireAuth, requireRole("ADMINISTRATOR"), async (req, res, next) => {
+  try {
+    const cur = await prisma.pollutionReport.findUnique({ where: { id: req.params.id } });
+    if (!cur) throw new HttpError(404, "Report not found");
+    await prisma.$transaction([
+      prisma.liveEvidence.updateMany({ where: { reportId: cur.id }, data: { reportId: null } }),
+      prisma.pollutionReport.delete({ where: { id: cur.id } }),
+    ]);
+    await audit(req.user!.id, "report.delete", "PollutionReport", cur.id, { category: cur.category });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});

@@ -196,3 +196,18 @@ liveRouter.patch("/:id/review", requireAuth, requireRole("ADMINISTRATOR"), async
     res.json({ evidence: view(e) });
   } catch (e) { next(e); }
 });
+
+liveRouter.delete("/:id", requireAuth, requireRole("ADMINISTRATOR"), async (req, res, next) => {
+  try {
+    const cur = await prisma.liveEvidence.findUnique({ where: { id: req.params.id } });
+    if (!cur) throw new HttpError(404, "Evidence not found");
+    await prisma.liveEvidence.delete({ where: { id: cur.id } });
+    for (const file of [cur.originalFile, cur.evidenceFile]) {
+      if (file && !file.startsWith("vercel-blob:") && !/^https?:\/\//i.test(file)) {
+        fs.promises.unlink(path.join(EVIDENCE_DIR, file)).catch(() => undefined);
+      }
+    }
+    await audit(req.user!.id, "liveproof.delete", "LiveEvidence", cur.id, { ref: cur.ref });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});

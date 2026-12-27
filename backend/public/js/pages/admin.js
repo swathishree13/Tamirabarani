@@ -51,12 +51,30 @@ App.routes.lpadmin = async () => {
               <div class="r-title">${esc(catLabel(x.activityType))} ${statusPill(x.status)}</div>
               <div class="r-meta">${esc(x.ref)} · ${esc(fmtShortDate(x.serverTimestamp))}</div>
             </div>
-            <div class="r-actions"><button type="button" class="sm check-live" data-id="${x.id}">${esc(t("admReviewBtn"))}</button></div>
+            <div class="r-actions">
+              <button type="button" class="sm check-live" data-id="${x.id}">${esc(t("admReviewBtn"))}</button>
+              <button type="button" class="dng sm del-live" data-id="${x.id}">${esc(t("admDeleteBtn"))}</button>
+            </div>
           </div>`;
         }).join("")
       : `<div class="empty-state"><span class="empty-icon">${ICONS.check}</span><b>${esc(t("admAllDone"))}</b></div>`;
 
+    const deleteLive = (id) => run(async () => {
+      if (!confirm(t("admDeleteConfirm"))) return;
+      await api(`/liveproof/${id}`, { method: "DELETE" });
+      toast(t("admDeletedToast"));
+      el.querySelector("#adDetail").innerHTML = "";
+      await load();
+    });
+    const deleteStd = (id) => run(async () => {
+      if (!confirm(t("admDeleteConfirm"))) return;
+      await api(`/reports/${id}`, { method: "DELETE" });
+      toast(t("admDeletedToast"));
+      await load();
+    });
+
     el.querySelectorAll("#pLive .r-thumb").forEach((img) => { img.onclick = () => openLightbox(img.dataset.lb, img.dataset.cap); });
+    el.querySelectorAll(".del-live").forEach((btn) => { btn.onclick = () => deleteLive(btn.dataset.id); });
     el.querySelectorAll(".check-live").forEach((btn) => {
       btn.onclick = () => {
         const x = pendingLive.find((e) => e.id === btn.dataset.id);
@@ -64,6 +82,9 @@ App.routes.lpadmin = async () => {
         const d = renderEvidenceDetail(x, true);
         const slot = el.querySelector("#adDetail");
         slot.innerHTML = d.html; d.init(slot);
+        slot.querySelectorAll("[data-del]").forEach((delBtn) => {
+          delBtn.onclick = () => deleteLive(delBtn.dataset.del);
+        });
         slot.querySelectorAll("[data-s]").forEach((action) => {
           action.onclick = () => run(async () => {
             const status = action.dataset.s, remarks = slot.querySelector("#rm")?.value;
@@ -89,12 +110,14 @@ App.routes.lpadmin = async () => {
             <div class="r-actions">
               <button type="button" class="ok-btn sm rv" data-id="${r.id}" data-s="VERIFIED">${ICONS.check} ${esc(t("admVerifyBtn"))}</button>
               <button type="button" class="a sm rv" data-id="${r.id}" data-s="CLOSED">${ICONS.x} ${esc(t("admRejectBtn"))}</button>
+              <button type="button" class="dng sm del-std" data-id="${r.id}">${esc(t("admDeleteBtn"))}</button>
             </div>
           </div>`;
         }).join("")
       : `<div class="empty-state"><span class="empty-icon">${ICONS.check}</span><b>${esc(t("admAllDone"))}</b></div>`;
 
     el.querySelectorAll("#pStd .r-thumb").forEach((img) => { img.onclick = () => openLightbox(img.dataset.lb, img.dataset.cap); });
+    el.querySelectorAll(".del-std").forEach((btn) => { btn.onclick = () => deleteStd(btn.dataset.id); });
     el.querySelectorAll(".rv").forEach((btn) => {
       btn.onclick = () => run(async () => {
         const status = btn.dataset.s;
@@ -110,9 +133,17 @@ App.routes.lpadmin = async () => {
           const lbl = ok ? t("admResultAccepted") : bad ? t("admResultRejected") : statusLabel(st);
           const report = reports.find((r) => r.id === h.entityId), live = evidence.find((x) => x.id === h.entityId);
           const subject = report ? catLabel(report.category) : live ? live.ref : h.entityId;
-          return `<div class="r"><div class="r-main"><div class="r-title"><span class="chip ${ok ? "ok" : bad ? "bad" : "wait"}">${ok ? ICONS.check : bad ? ICONS.x : ICONS.clock}<span>${esc(lbl)}</span></span> ${esc(subject)}</div><div class="r-meta">${esc(fmtDate(h.createdAt))}</div></div></div>`;
+          const delBtn = live
+            ? `<button type="button" class="dng sm del-hist-live" data-id="${live.id}">${esc(t("admDeleteBtn"))}</button>`
+            : report
+              ? `<button type="button" class="dng sm del-hist-std" data-id="${report.id}">${esc(t("admDeleteBtn"))}</button>`
+              : "";
+          return `<div class="r"><div class="r-main"><div class="r-title"><span class="chip ${ok ? "ok" : bad ? "bad" : "wait"}">${ok ? ICONS.check : bad ? ICONS.x : ICONS.clock}<span>${esc(lbl)}</span></span> ${esc(subject)}</div><div class="r-meta">${esc(fmtDate(h.createdAt))}</div></div>${delBtn ? `<div class="r-actions">${delBtn}</div>` : ""}</div>`;
         }).join("")
       : `<div class="empty-state"><span class="empty-icon">${ICONS.inbox}</span><b>${esc(t("admNoHist"))}</b></div>`;
+
+    el.querySelectorAll(".del-hist-live").forEach((btn) => { btn.onclick = () => deleteLive(btn.dataset.id); });
+    el.querySelectorAll(".del-hist-std").forEach((btn) => { btn.onclick = () => deleteStd(btn.dataset.id); });
   }
 
   await load();

@@ -34,6 +34,7 @@ window.renderEvidenceDetail = (x, admin) => {
           <button type="button" class="a" data-s="UNDER_REVIEW">${ICONS.clock} ${esc(t("admMarkReviewBtn"))}</button>
           <button type="button" class="ok-btn" data-s="VERIFIED">${ICONS.check} ${esc(t("admVerifyBtn"))}</button>
           <button type="button" class="dng" data-s="REJECTED">${ICONS.x} ${esc(t("admRejectBtn"))}</button>
+          <button type="button" class="dng" data-del="${esc(x.id)}">${esc(t("admDeleteBtn"))}</button>
         </div>` : ""}
     </article>
   `;

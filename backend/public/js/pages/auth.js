@@ -1,6 +1,7 @@
 /* Auth Pages — Clean, Minimal, Bilingual + Google Sign-In */
 (function () {
   let gsiPromise = null;
+  let gsiInitialized = false;
   let cachedClientId = undefined;
 
   function loadGsiScript() {
@@ -34,18 +35,21 @@
       await loadGsiScript();
       const btnTarget = slot.querySelector(".google-btn-target");
       if (!btnTarget || !document.body.contains(btnTarget)) return;
-      window.google.accounts.id.initialize({
-        client_id: cachedClientId,
-        callback: (response) => {
-          run(async () => {
-            const r = await api("/auth/google", { body: { credential: response.credential } });
-            App.user = r.user;
-            go(App.postAuthRoute || "home");
-            App.postAuthRoute = null;
-            window.render();
-          });
-        },
-      });
+      if (!gsiInitialized) {
+        window.google.accounts.id.initialize({
+          client_id: cachedClientId,
+          callback: (response) => {
+            run(async () => {
+              const r = await api("/auth/google", { body: { credential: response.credential } });
+              App.user = r.user;
+              go(App.postAuthRoute || "home");
+              App.postAuthRoute = null;
+              window.render();
+            });
+          },
+        });
+        gsiInitialized = true;
+      }
       const avail = Math.floor(slot.getBoundingClientRect().width || slot.parentElement?.getBoundingClientRect().width || 280);
       const btnWidth = Math.min(360, Math.max(200, avail));
       window.google.accounts.id.renderButton(btnTarget, {
