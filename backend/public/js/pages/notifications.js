@@ -1,23 +1,66 @@
 /* Notifications Page — Clean Inbox & Admin Broadcast */
 App.routes.notes = async () => {
   if (App.user.role === "ADMINISTRATOR") {
+    const noticeRes = await api("/notice").catch(() => ({ notice: null }));
+    const n = noticeRes?.notice || { title: "", location: "", date: "", time: "", enabled: true };
     const el = H(`
-      <section class="c">
-        <div class="card-head"><h2>${esc(t("bcTitle"))}</h2></div>
-        <label for="aud">${esc(t("bcAudience"))}</label>
-        <select id="aud">
-          <option value="">${esc(t("bcAll"))}</option>
-          <option value="PUBLIC_USER">${esc(t("bcMembers"))}</option>
-          <option value="VOLUNTEER">${esc(t("bcVols"))}</option>
-          <option value="ADMINISTRATOR">${esc(t("bcAdmins"))}</option>
-        </select>
-        <label for="nt">${esc(t("bcTitleLbl"))}</label>
-        <input id="nt" type="text" placeholder="${esc(t("bcTitlePh"))}">
-        <label for="nb">${esc(t("bcMsgLbl"))}</label>
-        <textarea id="nb" rows="4" placeholder="${esc(t("bcMsgPh"))}"></textarea>
-        <button type="button" class="big" id="sendBc">${ICONS.send} ${esc(t("bcSendBtn"))}</button>
+      <section>
+        <div class="c">
+          <div class="card-head">
+            <h2>${esc(t("nbAdminTitle"))}</h2>
+            <span class="notice-pill">${ICONS.megaphone}<span>${esc(t("nbBadge"))}</span></span>
+          </div>
+          <label for="nbTitle">${esc(t("nbTitleLbl"))}</label>
+          <input id="nbTitle" type="text" maxlength="140" value="${esc(n.title || "")}" placeholder="${esc(t("nbTitlePh"))}">
+          <label for="nbLoc">${esc(t("nbLocLbl"))}</label>
+          <input id="nbLoc" type="text" maxlength="200" value="${esc(n.location || "")}" placeholder="${esc(t("nbLocPh"))}">
+          <div class="row2">
+            <div>
+              <label for="nbDate">${esc(t("nbDateLbl"))}</label>
+              <input id="nbDate" type="text" maxlength="60" value="${esc(n.date || "")}" placeholder="${esc(t("nbDatePh"))}">
+            </div>
+            <div>
+              <label for="nbTime">${esc(t("nbTimeLbl"))}</label>
+              <input id="nbTime" type="text" maxlength="60" value="${esc(n.time || "")}" placeholder="${esc(t("nbTimePh"))}">
+            </div>
+          </div>
+          <label class="toggle-row" for="nbEnabled">
+            <span><b>${esc(t("nbShowLbl"))}</b></span>
+            <input type="checkbox" id="nbEnabled" ${n.enabled !== false ? "checked" : ""}>
+          </label>
+          <button type="button" class="big" id="saveNotice">${ICONS.check} ${esc(t("nbSaveBtn"))}</button>
+        </div>
+
+        <div class="c">
+          <div class="card-head"><h2>${esc(t("bcTitle"))}</h2></div>
+          <label for="aud">${esc(t("bcAudience"))}</label>
+          <select id="aud">
+            <option value="">${esc(t("bcAll"))}</option>
+            <option value="PUBLIC_USER">${esc(t("bcMembers"))}</option>
+            <option value="VOLUNTEER">${esc(t("bcVols"))}</option>
+            <option value="ADMINISTRATOR">${esc(t("bcAdmins"))}</option>
+          </select>
+          <label for="nt">${esc(t("bcTitleLbl"))}</label>
+          <input id="nt" type="text" placeholder="${esc(t("bcTitlePh"))}">
+          <label for="nb">${esc(t("bcMsgLbl"))}</label>
+          <textarea id="nb" rows="4" placeholder="${esc(t("bcMsgPh"))}"></textarea>
+          <button type="button" class="big" id="sendBc">${ICONS.send} ${esc(t("bcSendBtn"))}</button>
+        </div>
       </section>
     `, {
+      "#saveNotice": async () => {
+        await api("/admin/notice", {
+          method: "PUT",
+          body: {
+            title: val(el, "nbTitle").trim(),
+            location: val(el, "nbLoc").trim(),
+            date: val(el, "nbDate").trim(),
+            time: val(el, "nbTime").trim(),
+            enabled: el.querySelector("#nbEnabled").checked,
+          },
+        });
+        toast(t("nbSavedToast"));
+      },
       "#sendBc": async () => {
         const title = val(el, "nt").trim(), body = val(el, "nb").trim(), role = val(el, "aud") || undefined;
         if (title.length < 3 || body.length < 3) throw new Error(t("bcErrShort"));

@@ -218,3 +218,17 @@ adminCenter.post("/broadcast", ah(async (req, res) => {
   await audit(req.user.id, "broadcast", "Notification", undefined, { count: ids.length });
   res.json({ sent: ids.length });
 }));
+
+adminCenter.put("/notice", ah(async (req, res) => {
+  const d = z.object({
+    title: z.string().trim().max(140).default(""),
+    location: z.string().trim().max(200).default(""),
+    date: z.string().trim().max(60).default(""),
+    time: z.string().trim().max(60).default(""),
+    enabled: z.boolean().default(true),
+  }).parse(req.body);
+  await prisma.auditLog.create({
+    data: { actorId: req.user.id, action: "notice.update", entity: "NoticeBoard", entityId: "1", meta: d },
+  });
+  res.json({ notice: d });
+}));

@@ -4,13 +4,30 @@ App.routes.home = async () => {
   const adm = U.role === "ADMINISTRATOR";
   const lang = window.getLang();
 
-  const [repRes, lpRes, stRes] = await Promise.all([
+  const [repRes, lpRes, stRes, noticeRes] = await Promise.all([
     api("/reports").catch(() => ({ items: [] })),
     api("/liveproof/map").catch(() => ({ items: [] })),
     adm
       ? api("/admin/stats").catch(() => ({ pendingReviews: 0 }))
       : api("/users/me/stats").catch(() => ({ unreadNotifications: 0 })),
+    api("/notice").catch(() => ({ notice: null })),
   ]);
+  const notice = noticeRes?.notice;
+  const hideNotice = notice && notice.enabled === false;
+  const hasNoticeData = notice && (notice.title || notice.location || notice.date || notice.time);
+  const noticeHtml = hideNotice ? "" : `
+    <div class="notice-board" role="region" aria-label="${esc(t("nbBadge"))}">
+      <div class="notice-top">
+        <span class="notice-pill">${ICONS.megaphone}<span>${esc(t("nbBadge"))}</span></span>
+        ${notice?.title ? `<b>${esc(notice.title)}</b>` : ""}
+      </div>
+      ${hasNoticeData ? `
+        <div class="notice-meta">
+          ${notice.location ? `<div class="notice-item"><span class="ni-ic">${ICONS.map}</span><span>${esc(notice.location)}</span></div>` : ""}
+          ${notice.date ? `<div class="notice-item"><span class="ni-ic">${ICONS.calendar}</span><span>${esc(notice.date)}</span></div>` : ""}
+          ${notice.time ? `<div class="notice-item"><span class="ni-ic">${ICONS.clock}</span><span>${esc(notice.time)}</span></div>` : ""}
+        </div>` : `<p class="notice-empty">${esc(t("nbEmptyText"))}</p>`}
+    </div>`;
 
   if (!adm) {
     App.unreadCount = stRes.unreadNotifications || 0;
@@ -57,6 +74,7 @@ App.routes.home = async () => {
       </a>
 
       <div class="home-actions">
+        ${noticeHtml}
         ${adm
           ? `<a class="home-cta-primary" href="#lpadmin">
                <span class="cta-ic">${ICONS.shield}</span>

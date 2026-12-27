@@ -158,6 +158,74 @@ button.big, .b.big { width: 100%; min-height: 52px; font-size: 1rem; border-radi
 }
 .hero-track .tc svg { width: 18px; height: 18px; }
 
+/* Clean Home Notice Board (above Report Now) */
+.notice-board {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fffdf5 0%, #f3faf3 100%);
+  border: 1.5px solid #e2cf93;
+  box-shadow: 0 4px 14px rgba(15, 61, 40, 0.07);
+}
+.notice-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.notice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: #fdf2cf;
+  border: 1px solid #e5c66e;
+  color: #7c5608;
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.notice-pill svg { width: 14px; height: 14px; }
+.notice-top b {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #0b4427;
+  line-height: 1.25;
+}
+.notice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.notice-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--ink);
+  min-width: 0;
+}
+.notice-item .ni-ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 10px;
+  background: #e6f4ea;
+  color: #0b4427;
+}
+.notice-item .ni-ic svg { width: 16px; height: 16px; }
+.notice-empty { margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--mut); }
+@media (max-width: 480px) {
+  .notice-meta { flex-direction: column; gap: 8px; }
+}
+
 /* Clean Home Actions — Full-width attractive Report Now + Pollution Map */
 .home-actions {
   max-width: 780px;

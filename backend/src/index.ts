@@ -67,6 +67,26 @@ app.use("/api/admin", adminRouter);
 app.use("/api/admin", adminCenter);
 app.use("/api/reports", reportRouter);
 app.use("/api/liveproof", liveRouter);
+app.get("/api/notice", async (_req, res, next) => {
+  try {
+    const rec = await prisma.auditLog.findFirst({
+      where: { action: "notice.update", entity: "NoticeBoard" },
+      orderBy: { createdAt: "desc" },
+    });
+    const m = (rec?.meta ?? null) as { title?: string; location?: string; date?: string; time?: string; enabled?: boolean } | null;
+    if (!m) return res.json({ notice: null });
+    res.json({
+      notice: {
+        title: m.title || "",
+        location: m.location || "",
+        date: m.date || "",
+        time: m.time || "",
+        enabled: m.enabled !== false,
+        updatedAt: rec!.createdAt,
+      },
+    });
+  } catch (e) { next(e); }
+});
 app.use(express.static(path.join(BACKEND_ROOT, "public")));
 app.use("/uploads", express.static(UPLOAD_DIR, { dotfiles: "deny", index: false }));
 
