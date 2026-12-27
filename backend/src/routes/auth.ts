@@ -127,6 +127,20 @@ authRouter.post("/google", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Public session check for initial SPA boot: returns 200 { user: null } when signed out (no noisy 401 console errors).
+authRouter.get("/session", async (req, res) => {
+  try {
+    const token = req.cookies?.tg_token ?? req.headers.authorization?.replace("Bearer ", "");
+    if (!token) return res.json({ user: null });
+    const p = jwt.verify(token, config.jwtSecret) as { sub: string };
+    const user = await prisma.user.findUnique({ where: { id: p.sub }, include: { profile: true } });
+    if (!user || user.status !== "ACTIVE") return res.json({ user: null });
+    res.json({ user: safe(user) });
+  } catch {
+    res.json({ user: null });
+  }
+});
+
 authRouter.get("/me", requireAuth, async (req, res, next) => {
   try {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, include: { profile: true } });

@@ -57,7 +57,7 @@
   addEventListener("pagehide", runCleanups);
 
   addEventListener("load", async () => {
-    try { App.user = (await api("/auth/me")).user; } catch {}
+    try { App.user = (await api("/auth/session")).user || null; } catch {}
     window.render();
   });
 })();
